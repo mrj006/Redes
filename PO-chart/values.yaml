@@ -2,6 +2,10 @@ router:
   image: po-router:latest
   imagePullPolicy: Never
   replicaCount: 1
+  apache1Host: apache1.privado.svc.cluster.local
+  apache2Host: apache2.privado.svc.cluster.local
+  asteriskHost: asterisk.privado.svc.cluster.local
+  ingressHost: ingress-controller.publico.svc.cluster.local
 
 ingressController:
   image: nginx:alpine
