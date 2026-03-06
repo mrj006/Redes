@@ -1,5 +1,6 @@
 router:
-  image: ubuntu:22.04
+  image: po-router:latest
+  imagePullPolicy: Never
   replicaCount: 1
 
 ingressController:
