@@ -20,7 +20,7 @@ spec:
             - containerPort: 80
           volumeMounts:
             - name: html
-              mountPath: /usr/share/nginx/html
+              mountPath: /usr/share/nginx/html/Apache2
       volumes:
         - name: html
           configMap:

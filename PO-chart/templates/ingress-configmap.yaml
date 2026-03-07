@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ingress-nginx-config
+  namespace: publico
+data:
+  nginx.conf: |
+    events {}
+    http {
+      server {
+        listen 80;
+        absolute_redirect off;
+
+        location = /Apache1 {
+          return 301 /Apache1/;
+        }
+
+        location /Apache1/ {
+          proxy_pass http://apache1.privado.svc.cluster.local;
+        }
+
+        location = /Apache2 {
+          return 301 /Apache2/;
+        }
+
+        location /Apache2/ {
+          proxy_pass http://apache2.privado.svc.cluster.local;
+        }
+      }
+    }
