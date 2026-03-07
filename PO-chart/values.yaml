@@ -20,5 +20,6 @@ apache2:
   replicaCount: 1
 
 asterisk:
-  image: fonoster/asterisk:latest
+  image: po-asterisk:latest
+  imagePullPolicy: Never
   replicaCount: 1
