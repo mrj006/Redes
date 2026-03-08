@@ -12,6 +12,8 @@ spec:
     metadata:
       labels:
         app: asterisk
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/asterisk-extensions-configmap.yaml") . | sha256sum }}
     spec:
       containers:
         - name: asterisk
@@ -50,3 +52,14 @@ spec:
               add:
                 - NET_ADMIN
                 - SYS_PTRACE
+          volumeMounts:
+            - name: extensions
+              mountPath: /etc/asterisk/pjsip_custom.conf
+              subPath: pjsip_custom.conf
+            - name: extensions
+              mountPath: /etc/asterisk/extensions_custom.conf
+              subPath: extensions_custom.conf
+      volumes:
+        - name: extensions
+          configMap:
+            name: asterisk-extensions
