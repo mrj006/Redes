@@ -1,0 +1,31 @@
+apiVersion: v2
+name: redes-p0
+version: 0.1.0
+description: Helm chart for P0 of Redes.
+type: application
+dependencies:
+  - name: base
+    version: 0.1.0
+    alias: base
+  - name: ingress-nginx
+    version: 0.1.0
+    alias: controller
+    depends-on: [base]
+  - name: ingress-extra
+    version: 0.1.0
+    depends-on: [controller]
+  - name: apache-httpd
+    version: 0.1.0
+    alias: apache1
+    depends-on: [base]
+  - name: apache-httpd
+    version: 0.1.0
+    alias: apache2
+    depends-on: [base]
+  - name: asterisk
+    version: 0.1.0
+    alias: asterisk
+    depends-on: [base]
+  - name: router
+    version: 0.1.0
+    depends-on: [apache1, apache2, asterisk]
