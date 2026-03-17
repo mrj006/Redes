@@ -1,0 +1,220 @@
+nameOverride: ""
+fullnameOverride: ""
+
+namespace: default
+
+replicaCount: 1
+
+initImage:
+  repository: alpine
+  tag: "latest"
+
+image:
+  repository: crazyquark/freepbx
+  pullPolicy: IfNotPresent
+  tag: "15"
+
+imagePullSecrets: []
+securityContext: {}
+
+service:
+  ports:
+    - name: pjsip-tcp
+      port: 5060
+      protocol: TCP
+      targetPort: 5060
+    - name: pjsip-udp
+      port: 5060
+      protocol: UDP
+      targetPort: 5060
+    - name: sip-tcp
+      port: 5160
+      protocol: TCP
+      targetPort: 5160
+    - name: sip-udp
+      port: 5160
+      protocol: UDP
+      targetPort: 5160
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: 80
+  type: ClusterIP
+  rtpRange:
+    start: 10000
+    end: 10100
+
+environment:
+  TZ: "America/Costa_Rica"
+
+resources: {}
+
+volumes:
+  - name: extensions
+    configMap:
+      name: asterisk
+  - name: init
+    emptyDir: {}
+
+initVolumeMounts:
+  - name: init
+    mountPath: /etc/asterisk/
+
+volumeMounts:
+  - name: init
+    mountPath: /etc/asterisk/pjsip.transports.conf
+    subPath: pjsip.transports.conf
+    readOnly: true
+  - name: extensions
+    mountPath: /etc/asterisk/rtp_additional.conf
+    subPath: rtp_additional.conf
+    readOnly: true
+  - name: extensions
+    mountPath: /etc/asterisk/pjsip_custom.conf
+    subPath: pjsip_custom.conf
+    readOnly: true
+  - name: extensions
+    mountPath: /etc/asterisk/extensions_custom.conf
+    subPath: extensions_custom.conf
+    readOnly: true
+
+configmap:
+  data:
+    rtp_additional.conf: |
+      [general]
+      rtpstart=10000
+      rtpend=10100
+      rtpchecksums=yes
+      strictrtp=yes
+
+    pjsip_custom.conf: |
+      [1001]
+      type=endpoint
+      aors=1001
+      auth=1001-auth
+      allow=ulaw,alaw,gsm,vp8
+      context=from-internal
+      callerid=Hell <1001>
+
+      dtmf_mode=rfc4733
+      direct_media=no
+      aggregate_mwi=yes
+      use_avpf=no
+      rtcp_mux=no
+      max_audio_streams=1
+      max_video_streams=1
+      bundle=no
+      ice_support=no
+      media_use_received_transport=no
+      trust_id_inbound=yes
+      user_eq_phone=no
+      send_connected_line=yes
+      media_encryption=no
+      timers=yes
+      timers_min_se=90
+      media_encryption_optimistic=no
+      refer_blind_progress=yes
+      refer_blind_progress=yes
+      rtp_timeout=30
+      rtp_timeout_hold=300
+      send_pai=yes
+      rtp_symmetric=yes
+      rewrite_contact=yes
+      force_rport=yes
+      language=en
+      one_touch_recording=on
+      record_on_feature=apprecord
+      record_off_feature=apprecord
+
+      [1001-auth]
+      type=auth
+      auth_type=userpass
+      username=1001
+      password=0666
+
+      [1001]
+      type=aor
+      max_contacts=1
+      remove_existing=yes
+      maximum_expiration=7200
+      minimum_expiration=60
+      qualify_frequency=60
+
+      [1002]
+      type=endpoint
+      aors=1002
+      auth=1002-auth
+      allow=ulaw,alaw,gsm,vp8
+      context=from-internal
+      callerid=NotHell <1002>
+
+      dtmf_mode=rfc4733
+      direct_media=no
+      aggregate_mwi=yes
+      use_avpf=no
+      rtcp_mux=no
+      max_audio_streams=1
+      max_video_streams=1
+      bundle=no
+      ice_support=no
+      media_use_received_transport=no
+      trust_id_inbound=yes
+      user_eq_phone=no
+      send_connected_line=yes
+      media_encryption=no
+      timers=yes
+      timers_min_se=90
+      media_encryption_optimistic=no
+      refer_blind_progress=yes
+      refer_blind_progress=yes
+      rtp_timeout=30
+      rtp_timeout_hold=300
+      send_pai=yes
+      rtp_symmetric=yes
+      rewrite_contact=yes
+      force_rport=yes
+      language=en
+      one_touch_recording=on
+      record_on_feature=apprecord
+      record_off_feature=apprecord
+
+      [1002-auth]
+      type=auth
+      auth_type=userpass
+      username=1002
+      password=0999
+
+      [1002]
+      type=aor
+      max_contacts=1
+      remove_existing=yes
+      maximum_expiration=7200
+      minimum_expiration=60
+      qualify_frequency=60
+
+      [anonymous]
+      type=endpoint
+      context=from-sip-external
+      allow=all
+
+    extensions_custom.conf: |
+      [ext-local](+)
+      exten => 1001,1,Set(__RINGTIMER=${IF($["${DB(AMPUSER/1001/ringtimer)}" > "0"]?${DB(AMPUSER/1001/ringtimer)}:${RINGTIMER_DEFAULT})})
+      exten => 1001,n,ExecIf($["${REGEX("from-queue" ${CHANNEL})}"="1" && "${CONTEXT}"="from-internal-xfer"]?Set(__CWIGNORE=))
+      exten => 1001,n,Macro(exten-vm,novm,1001,0,0,0)
+      exten => 1001,n(dest),Set(__PICKUPMARK=)
+      exten => 1001,n,GotoIf($["${IVR_CONTEXT}" != ""]?${IVR_CONTEXT},return,1)
+      exten => 1001,hint,PJSIP/1001,CustomPresence:1001
+
+      exten => 1002,1,Set(__RINGTIMER=${IF($["${DB(AMPUSER/1002/ringtimer)}" > "0"]?${DB(AMPUSER/1002/ringtimer)}:${RINGTIMER_DEFAULT})})
+      exten => 1002,n,ExecIf($["${REGEX("from-queue" ${CHANNEL})}"="1" && "${CONTEXT}"="from-internal-xfer"]?Set(__CWIGNORE=))
+      exten => 1002,n,Macro(exten-vm,novm,1002,0,0,0)
+      exten => 1002,n(dest),Set(__PICKUPMARK=)
+      exten => 1002,n,GotoIf($["${IVR_CONTEXT}" != ""]?${IVR_CONTEXT},return,1)
+      exten => 1002,hint,PJSIP/1002,CustomPresence:1002
+
+      [from-internal-custom]
+      exten => 1001,1,Dial(PJSIP/1001,20)
+      exten => 1001,n,Hangup()
+      exten => 1002,1,Dial(PJSIP/1002,20)
+      exten => 1002,n,Hangup()

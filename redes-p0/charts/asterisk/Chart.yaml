@@ -1,0 +1,4 @@
+apiVersion: v2
+name: asterisk
+description: A Helm chart for Asterisk server
+version: 0.1.0
