@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: {{ $.Values.nameOverride | default $.Release.Name }}
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+  {{ if $.Values.annotations }}
+  annotations:
+    {{- toYaml $.Values.annotations | nindent 4 }}
+  {{ end }}
+spec:
+  replicas: {{ $.Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $.Values.nameOverride | default $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Values.nameOverride | default $.Release.Name }}
+    spec:
+      volumes:
+        {{- toYaml $.Values.volumes | nindent 8 }}
+      initContainers:
+      {{- range $.Values.service.ports }}
+      - name: resolver-{{ .name }}
+        image: "{{ $.Values.initImage.repository }}:{{ $.Values.initImage.tag }}"
+        volumeMounts:
+          {{- toYaml $.Values.volumeMounts | nindent 10 }}
+        env:
+        - name: "{{ (split "-" .name)._0 | upper }}_HOST"
+          value: "{{ (split "-" .name)._0 }}.{{ .namespace }}.svc.cluster.local"
+        command: ["/bin/sh", "-c"]
+        args:
+        - >-
+          echo "until nslookup ${{ (split "-" .name)._0 | upper }}_HOST > /dev/null; do sleep 1; done;";
+          until nslookup ${{ (split "-" .name)._0 | upper }}_HOST > /dev/null; do sleep 1; done;
+          echo "nslookup -type=a ${{ (split "-" .name)._0 | upper }}_HOST | awk '/^Address: / { printf $2; exit }' > /mnt/{{ .name }}_ip;";
+          nslookup -type=a ${{ (split "-" .name)._0 | upper }}_HOST | awk '/^Address: / { printf $2; exit }' > /mnt/{{ .name }}_ip;
+      {{- end }}
+      containers:
+      - name: {{ $.Values.nameOverride | default $.Release.Name }}
+        image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag }}" # Alpine base image with iptables package
+        securityContext:
+          {{- toYaml $.Values.securityContext | nindent 10 }}
+        volumeMounts:
+          {{- toYaml $.Values.volumeMounts | nindent 10 }}
+        command: ["/bin/sh", "-c"]
+        args:
+        - >-
+          iptables -t nat -A POSTROUTING -j MASQUERADE;
+          {{- range $.Values.service.ports }}
+          {{ (split "-" .name)._0 | upper }}_IP=$(cat /mnt/{{ .name }}_ip);
+          echo "{{ (split "-" .name)._0 | upper }} IP: ${{ (split "-" .name)._0 | upper }}_IP";
+          iptables -t nat -A PREROUTING -p {{ .protocol | lower }} --dport {{ .port }} -j DNAT --to-destination ${{ (split "-" .name)._0 | upper }}_IP:{{ .port }};
+          iptables -A FORWARD -p {{ .protocol | lower }} -d ${{ (split "-" .name)._0 | upper }}_IP --dport {{ .port }} -j ACCEPT;
+          {{- end }}
+          {{- include "router.iptablesRange" . | nindent 10 }}
+          sleep infinity;
