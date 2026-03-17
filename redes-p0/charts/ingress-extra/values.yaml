@@ -1,0 +1,15 @@
+namespace: default
+
+ingress:
+  name: router-controller-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+  className: nginx
+
+service:
+  - name: a-service
+    type: ExternalName
+    externalName: another-service
+    port: 80
+    path: /

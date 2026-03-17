@@ -1,0 +1,4 @@
+apiVersion: v2
+name: ingress-extra
+description: Chart for additional ingress resources for P0 of Redes.
+version: 0.1.0

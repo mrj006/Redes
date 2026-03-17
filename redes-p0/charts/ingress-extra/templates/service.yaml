@@ -1,0 +1,11 @@
+{{ range $.Values.service }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  type: {{ .type }}
+  externalName: {{ .externalName }}
+{{ end }}
