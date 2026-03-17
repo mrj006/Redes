@@ -1,0 +1,20 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+    app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+    app.kubernetes.io/name: {{ $.Values.labels.name }}
+    app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+    app.kubernetes.io/version: {{ $.Values.labels.version }}
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+subjects:
+- kind: ServiceAccount
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}

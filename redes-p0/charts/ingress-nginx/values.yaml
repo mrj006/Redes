@@ -1,0 +1,127 @@
+nameOverride: ""
+fullnameOverride: ""
+
+namespace: default
+
+nodeSelector:
+  linux: linux
+
+labels:
+  components:
+    main: controller
+    hook: admission-webhook
+  instance: ingress-nginx
+  name: ingress-nginx
+  partof: ingress-nginx
+  version: 1.15.0
+
+replicaCount: 1
+
+images:
+  deployment:
+    repository: registry.k8s.io/ingress-nginx/controller
+    pullPolicy: IfNotPresent
+    tag: "v1.15.0@sha256:4eea9a4cc2cb6ddcb7da14d377aaf452e68bd3dbe87fe280755d225c4d5e7e4e"
+  job:
+    repository: registry.k8s.io/ingress-nginx/kube-webhook-certgen
+    pullPolicy: IfNotPresent
+    tag: "v1.6.8@sha256:d7e8257f8d8bce64b6df55f81fba92011a6a77269b3350f8b997b152af348dba"
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+
+securityContext:
+  deployment:
+    allowPrivilegeEscalation: false
+    capabilities:
+      add:
+      - NET_BIND_SERVICE
+      drop:
+      - ALL
+    readOnlyRootFilesystem: false
+    runAsGroup: 82
+    runAsNonRoot: true
+    runAsUser: 101
+    seccompProfile:
+      type: RuntimeDefault
+  jobs:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
+    readOnlyRootFilesystem: true
+    runAsGroup: 65532
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+
+service:
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  externalTrafficPolicy: Local
+  ports:
+    http:
+      appProtocol: http
+      port: 80
+      protocol: TCP
+      targetPort: http
+    https:
+      appProtocol: https
+      port: 443
+      protocol: TCP
+      targetPort: https
+    webhook:
+      appProtocol: https
+      port: 8443
+      protocol: TCP
+      targetPort: webhook
+  types:
+    main: LoadBalancer
+    hook: ClusterIP
+
+ingressClass:
+  name: nginx
+  enabled: true
+  controller: k8s.io/ingress-nginx
+  default: true
+
+resources: {}
+
+livenessProbe:
+  failureThreshold: 5
+  httpGet:
+    path: /healthz
+    port: 10254
+    scheme: HTTP
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 1
+readinessProbe:
+  failureThreshold: 3
+  httpGet:
+    path: /healthz
+    port: 10254
+    scheme: HTTP
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 1
+
+volumes:
+  webhookcert:
+    name: webhook-cert
+    secret:
+      defaultMode: 420
+
+volumeMounts:
+  webhookcert:
+    name: webhook-cert
+    mountPath: /usr/local/certificates/
+    readOnly: true

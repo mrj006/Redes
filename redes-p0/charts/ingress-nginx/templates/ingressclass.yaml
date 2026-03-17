@@ -1,0 +1,12 @@
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  labels:
+    app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+    app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+    app.kubernetes.io/name: {{ $.Values.labels.name }}
+    app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+    app.kubernetes.io/version: {{ $.Values.labels.version }}
+  name: {{ $.Values.ingressClass.name }}
+spec:
+  controller: {{ $.Values.ingressClass.controller }}

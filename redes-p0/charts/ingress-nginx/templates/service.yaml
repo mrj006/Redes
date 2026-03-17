@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+    app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+    app.kubernetes.io/name: {{ $.Values.labels.name }}
+    app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+    app.kubernetes.io/version: {{ $.Values.labels.version }}
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  externalTrafficPolicy: {{ $.Values.service.externalTrafficPolicy }}
+  ipFamilies:
+  {{- toYaml $.Values.service.ipFamilies | nindent 4 }}
+  ipFamilyPolicy: {{ $.Values.service.ipFamilyPolicy }}
+  ports:
+  {{- range $name, $details := $.Values.service.ports }}
+  {{- if ne $name "webhook" }}
+  - appProtocol: {{ $details.appProtocol }}
+    name: {{ $name }}
+    port: {{ $details.port }}
+    protocol: {{ $details.protocol }}
+    targetPort: {{ $details.targetPort }}
+  {{- end }}
+  {{- end }}
+  selector:
+    app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+    app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+    app.kubernetes.io/name: {{ $.Values.labels.name }}
+  type: {{ $.Values.service.types.main }}

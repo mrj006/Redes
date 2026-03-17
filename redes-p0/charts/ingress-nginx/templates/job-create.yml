@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  labels:
+    app.kubernetes.io/component: {{ $.Values.labels.components.hook }}
+    app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+    app.kubernetes.io/name: {{ $.Values.labels.name }}
+    app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+    app.kubernetes.io/version: {{ $.Values.labels.version }}
+  name: {{ $.Values.nameOverride | default $.Release.Name }}-admission-create
+  namespace: {{ $.Values.namespace }}
+spec:
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: {{ $.Values.labels.components.hook }}
+        app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+        app.kubernetes.io/name: {{ $.Values.labels.name }}
+        app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+        app.kubernetes.io/version: {{ $.Values.labels.version }}
+      name: {{ $.Values.nameOverride | default $.Release.Name }}-admission-create
+    spec:
+      automountServiceAccountToken: {{ $.Values.serviceAccount.automount }}
+      containers:
+      - args:
+        - create
+        - --host={{ $.Values.nameOverride | default $.Release.Name }}-admission,{{ $.Values.nameOverride | default $.Release.Name }}-admission.$(POD_NAMESPACE).svc
+        - --namespace=$(POD_NAMESPACE)
+        - --secret-name={{ $.Values.nameOverride | default $.Release.Name }}-admission
+        env:
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        image: {{ $.Values.images.job.repository }}:{{ $.Values.images.job.tag }}
+        imagePullPolicy: {{ $.Values.images.job.pullPolicy }}
+        name: create
+        securityContext:
+          {{- toYaml $.Values.securityContext.deployment | nindent 12 }}
+      nodeSelector:
+        kubernetes.io/os: {{ $.Values.nodeSelector.linux }}
+      restartPolicy: OnFailure
+      serviceAccountName: {{ $.Values.nameOverride | default $.Release.Name }}-admission
+  ttlSecondsAfterFinished: 0
