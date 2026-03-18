@@ -24,7 +24,6 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - >-
-              apk update && apk add curl;
               echo "Getting public IP...";
               IP=$(curl -s ifconfig.me);
               echo -e "Public IP:\t$IP";

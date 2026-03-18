@@ -64,12 +64,12 @@ router:
       end: 10100  # Not inclusive
       protocols: ["UDP"]
     ports:
-      - name: asterisk-pjsip-tcp
+      - name: asterisk-tcp
         port: 5060
         protocol: TCP
         targetPort: 5060
         namespace: private
-      - name: asterisk-pjsip-udp
+      - name: asterisk-udp
         port: 5060
         protocol: UDP
         targetPort: 5060

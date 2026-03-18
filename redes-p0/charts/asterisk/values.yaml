@@ -6,8 +6,8 @@ namespace: default
 replicaCount: 1
 
 initImage:
-  repository: alpine
-  tag: "latest"
+  repository: alpine/curl
+  tag: "8.17.0"
 
 image:
   repository: crazyquark/freepbx
