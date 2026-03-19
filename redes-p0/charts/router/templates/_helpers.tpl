@@ -7,6 +7,7 @@
   port: {{ $port }}
   targetPort: {{ $port }}
   protocol: {{ $protocol }}
+  nodePort: {{ $port }}
 {{- end }}
 {{- end -}}
 {{- end -}}

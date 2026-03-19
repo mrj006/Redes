@@ -50,8 +50,8 @@ asterisk:
   nameOverride: asterisk
   namespace: private
   service.rtpRange:
-    start: 10000
-    end: 10100
+    start: 31000
+    end: 31100
 
 router:
   nameOverride: router
@@ -60,32 +60,31 @@ router:
     type: NodePort
     dynamicPortRange:
       enabled: true
-      start: 10000
-      end: 10100  # Not inclusive
+      start: 31000
+      end: 31100  # Not inclusive
       protocols: ["UDP"]
     ports:
-      - name: asterisk-tcp
-        port: 5060
-        protocol: TCP
-        targetPort: 5060
-        namespace: private
-      - name: asterisk-udp
+      - name: asterisk
         port: 5060
         protocol: UDP
         targetPort: 5060
+        nodePort: 30560
         namespace: private
       - name: apache1
         port: 8080
         protocol: TCP
         targetPort: 8080
+        nodePort: 30880
         namespace: private
       - name: apache2
         port: 8081
         protocol: TCP
         targetPort: 8081
+        nodePort: 30881
         namespace: private
       - name: controller
         port: 80
         protocol: TCP
         targetPort: 80
+        nodePort: 30080
         namespace: public

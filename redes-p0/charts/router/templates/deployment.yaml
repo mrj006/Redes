@@ -28,15 +28,15 @@ spec:
         volumeMounts:
           {{- toYaml $.Values.volumeMounts | nindent 10 }}
         env:
-        - name: "{{ (split "-" .name)._0 | upper }}_HOST"
-          value: "{{ (split "-" .name)._0 }}.{{ .namespace }}.svc.cluster.local"
+        - name: "{{ .name | upper }}_HOST"
+          value: "{{ .name }}.{{ .namespace }}.svc.cluster.local"
         command: ["/bin/sh", "-c"]
         args:
         - >-
-          echo "until nslookup ${{ (split "-" .name)._0 | upper }}_HOST > /dev/null; do sleep 1; done;";
-          until nslookup ${{ (split "-" .name)._0 | upper }}_HOST > /dev/null; do sleep 1; done;
-          echo "nslookup -type=a ${{ (split "-" .name)._0 | upper }}_HOST | awk '/^Address: / { printf $2; exit }' > /mnt/{{ .name }}_ip;";
-          nslookup -type=a ${{ (split "-" .name)._0 | upper }}_HOST | awk '/^Address: / { printf $2; exit }' > /mnt/{{ .name }}_ip;
+          echo "Waiting for {{ .name }}.{{ .namespace }}.svc.cluster.local to resolve...";
+          until nslookup ${{ .name | upper }}_HOST > /dev/null; do sleep 1; done;
+          nslookup -type=a ${{ .name | upper }}_HOST > test && awk '/^Address: / { printf $2; exit }' test > /mnt/{{ .name }}_ip;
+          echo -ne "{{ .name }}.{{ .namespace }}.svc.cluster.local resolved to:\t" && cat /mnt/{{ .name }}_ip;
       {{- end }}
       containers:
       - name: {{ $.Values.nameOverride | default $.Release.Name }}
@@ -50,10 +50,10 @@ spec:
         - >-
           iptables -t nat -A POSTROUTING -j MASQUERADE;
           {{- range $.Values.service.ports }}
-          {{ (split "-" .name)._0 | upper }}_IP=$(cat /mnt/{{ .name }}_ip);
-          echo "{{ (split "-" .name)._0 | upper }} IP: ${{ (split "-" .name)._0 | upper }}_IP";
-          iptables -t nat -A PREROUTING -p {{ .protocol | lower }} --dport {{ .port }} -j DNAT --to-destination ${{ (split "-" .name)._0 | upper }}_IP:{{ .port }};
-          iptables -A FORWARD -p {{ .protocol | lower }} -d ${{ (split "-" .name)._0 | upper }}_IP --dport {{ .port }} -j ACCEPT;
+          {{ .name | upper }}_IP=$(cat /mnt/{{ .name }}_ip);
+          echo "{{ .name | upper }} IP: ${{ .name | upper }}_IP";
+          iptables -t nat -A PREROUTING -p {{ .protocol | lower }} --dport {{ .port }} -j DNAT --to-destination ${{ .name | upper }}_IP:{{ .port }};
+          iptables -A FORWARD -p {{ .protocol | lower }} -d ${{ .name | upper }}_IP --dport {{ .port }} -j ACCEPT;
           {{- end }}
           {{- include "router.iptablesRange" . | nindent 10 }}
           sleep infinity;
