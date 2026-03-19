@@ -9,18 +9,19 @@
 
 ## Requisitos Previos
 
-- Docker
+- Docker Desktop con Kubernetes habilitado (Settings → Kubernetes → Enable Kubernetes), o minikube/kind
 - kubectl
 - Helm 3+
-- Un cluster de Kubernetes local (minikube o kind recomendados)
 
 ## Construccion de la Imagen Docker
+
+Las dependencias Crow y Catch2 estan incluidas localmente en la carpeta `vendor/` — no se requiere acceso a internet durante el build.
 
 ```bash
 docker build -t autrum:latest .
 ```
 
-El proceso de construccion descarga automaticamente Crow y Catch2 mediante CMake FetchContent. El tiempo de construccion inicial puede tomar varios minutos.
+El tiempo de construccion inicial puede tomar varios minutos.
 
 ## Despliegue con Helm
 
@@ -30,7 +31,9 @@ kubectl get pods          # esperar estado Running
 kubectl get svc autrum    # anotar el NodePort asignado
 ```
 
-Abrir el navegador en `http://localhost:<NodePort>` (por defecto NodePort 30080).
+Abrir el navegador en `http://localhost:30081`.
+
+Si el puerto 30081 ya esta en uso en el cluster, editar `helm/autrum/values.yaml` y cambiar el valor de `nodePort` a un puerto disponible en el rango 30000-32767, luego reinstalar.
 
 Para desinstalar:
 
