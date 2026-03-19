@@ -82,8 +82,8 @@ configmap:
   data:
     rtp_additional.conf: |
       [general]
-      rtpstart=10000
-      rtpend=10100
+      rtpstart=31000
+      rtpend=31100
       rtpchecksums=yes
       strictrtp=yes
 
