@@ -30,10 +30,6 @@ ingress-extra:
       port: 8081
       path: /Apache2
 
-asterisk:
-  nameOverride: asterisk
-  namespace: private
-
 apache1:
   nameOverride: apache1
   namespace: private
@@ -49,9 +45,10 @@ apache2:
 asterisk:
   nameOverride: asterisk
   namespace: private
-  service.rtpRange:
-    start: 31000
-    end: 31100
+  service:
+    rtpRange:
+      start: 31000
+      end: 31100
 
 router:
   nameOverride: router
