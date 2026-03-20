@@ -96,6 +96,7 @@ configmap:
       context=from-internal
       callerid=Hell <1001>
 
+      transport=0.0.0.0-udp
       dtmf_mode=rfc4733
       direct_media=no
       aggregate_mwi=yes
@@ -148,6 +149,7 @@ configmap:
       context=from-internal
       callerid=NotHell <1002>
 
+      transport=0.0.0.0-udp
       dtmf_mode=rfc4733
       direct_media=no
       aggregate_mwi=yes
