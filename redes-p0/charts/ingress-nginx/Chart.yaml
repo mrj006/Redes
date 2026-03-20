@@ -1,0 +1,4 @@
+apiVersion: v2
+name: ingress-nginx
+description: A Helm chart for nginx ingress controller. Required due to dependency on the base chart, and Helm hooks limitation of not being able to check for soon-to-be-created resources.
+version: 0.1.0

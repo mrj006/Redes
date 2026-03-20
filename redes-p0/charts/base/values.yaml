@@ -1,0 +1,5 @@
+namespaces:
+  - name: test
+
+# Helm annotations to control dependencies order
+annotations: {}

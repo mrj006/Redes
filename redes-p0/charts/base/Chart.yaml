@@ -1,0 +1,4 @@
+apiVersion: v2
+name: base
+description: A Helm chart for the project's base resources.
+version: 0.1.0

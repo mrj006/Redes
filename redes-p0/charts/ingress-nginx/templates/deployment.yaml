@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+    app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+    app.kubernetes.io/name: {{ $.Values.labels.name }}
+    app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+    app.kubernetes.io/version: {{ $.Values.labels.version }}
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+      app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+      app.kubernetes.io/name: {{ $.Values.labels.name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: {{ $.Values.labels.components.main }}
+        app.kubernetes.io/instance: {{ $.Values.labels.instance }}
+        app.kubernetes.io/name: {{ $.Values.labels.name }}
+        app.kubernetes.io/part-of: {{ $.Values.labels.partof }}
+        app.kubernetes.io/version: {{ $.Values.labels.version }}
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - /nginx-ingress-controller
+        - --publish-service=$(POD_NAMESPACE)/{{ $.Values.nameOverride | default $.Release.Name }}
+        - --election-id=ingress-nginx-leader
+        - --controller-class={{ $.Values.ingressClass.controller }}
+        - --ingress-class={{ $.Values.ingressClass.name }}
+        - --configmap=$(POD_NAMESPACE)/{{ $.Values.nameOverride | default $.Release.Name }}
+        - --validating-webhook=:{{ $.Values.service.ports.webhook.port }}
+        - --validating-webhook-certificate={{ $.Values.volumeMounts.webhookcert.mountPath }}cert
+        - --validating-webhook-key={{ $.Values.volumeMounts.webhookcert.mountPath }}key
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: LD_PRELOAD
+          value: /usr/local/lib/libmimalloc.so
+        image: {{ $.Values.images.deployment.repository }}:{{ $.Values.images.deployment.tag }}
+        imagePullPolicy: {{ $.Values.images.deployment.pullPolicy }}
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - /wait-shutdown
+        {{- if $.Values.livenessProbe }}
+        livenessProbe:
+        {{- toYaml $.Values.livenessProbe | nindent 12 }}
+        {{- end }}
+        {{- if $.Values.readinessProbe }}
+        readinessProbe:
+        {{- toYaml $.Values.readinessProbe | nindent 12 }}
+        {{- end }}
+        name: {{ $.Values.nameOverride | default $.Release.Name }}
+        ports:
+        {{- range $name, $details := $.Values.service.ports }}
+          - name: {{ $name }}
+            containerPort: {{ $details.port }}
+            protocol: {{ $details.protocol }}
+        {{- end }}
+        securityContext:
+          {{- toYaml $.Values.securityContext.deployment | nindent 12 }}
+        volumeMounts:
+        - mountPath: {{ $.Values.volumeMounts.webhookcert.mountPath }}
+          name: {{ $.Values.volumeMounts.webhookcert.name }}
+          readOnly: {{ $.Values.volumeMounts.webhookcert.readOnly }}
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/os: {{ $.Values.nodeSelector.linux }}
+      serviceAccountName: {{ $.Values.nameOverride | default $.Release.Name }}
+      terminationGracePeriodSeconds: 300
+      volumes:
+      - name: {{ $.Values.volumes.webhookcert.name }}
+        # secret:
+        #   secretName: {{ $.Values.nameOverride | default $.Release.Name }}-admission

@@ -1,0 +1,88 @@
+nameOverride: ""
+fullnameOverride: ""
+
+base:
+  namespaces:
+    - name: private
+    - name: public
+
+controller:
+  nameOverride: controller
+  namespace: public
+  service:
+    types:
+      main: NodePort
+
+ingress-extra:
+  namespace: public
+  ingress:
+    name: router-controller-ingress
+    className: nginx
+  service:
+    - name: apache1-svc-bridge
+      type: ExternalName
+      externalName: apache1.private.svc.cluster.local
+      port: 8080
+      path: /Apache1
+    - name: apache2-svc-bridge
+      type: ExternalName
+      externalName: apache2.private.svc.cluster.local
+      port: 8081
+      path: /Apache2
+
+apache1:
+  nameOverride: apache1
+  namespace: private
+  service:
+    port: 8080
+
+apache2:
+  nameOverride: apache2
+  namespace: private
+  service:
+    port: 8081
+
+asterisk:
+  nameOverride: asterisk
+  namespace: private
+  service:
+    signalingPort: 30560
+    rtpRange:
+      start: 31000
+      end: 31100
+
+router:
+  nameOverride: router
+  namespace: public
+  service:
+    type: NodePort
+    dynamicPortRange:
+      enabled: true
+      start: 31000
+      end: 31100  # Not inclusive
+      protocols: ["UDP"]
+    ports:
+      - name: asterisk
+        port: 5060
+        protocol: UDP
+        targetPort: 5060
+        nodePort: 30560
+        namespace: private
+      - name: apache1
+        port: 8080
+        protocol: TCP
+        targetPort: 8080
+        nodePort: 30880
+        namespace: private
+      - name: apache2
+        port: 8081
+        protocol: TCP
+        targetPort: 8081
+        nodePort: 30881
+        namespace: private
+      - name: controller
+        port: 80
+        protocol: TCP
+        targetPort: 80
+        nodePort: 30080
+        namespace: public

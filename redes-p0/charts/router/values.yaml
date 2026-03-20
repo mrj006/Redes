@@ -1,0 +1,45 @@
+namespace: default
+
+# Helm annotations to control dependencies order
+annotations: {}
+
+replicaCount: 1
+
+initImage:
+  repository: busybox
+  tag: "1.37.0-uclibc"
+
+image:
+  repository: bgiddings/iptables
+  pullPolicy: IfNotPresent
+  tag: "1.0"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+securityContext:
+  capabilities:
+    add: ["NET_ADMIN"]
+
+service:
+  type: NodePort
+  dynamicPortRange:
+    enabled: true
+    start: 30000
+    end: 30010  # Not inclusive
+    protocols: ["UDP"]
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: 80
+      namespace: default
+
+volumes:
+- name: resolvers
+  emptyDir: {}
+
+volumeMounts:
+- name: resolvers
+  mountPath: "/mnt/"
