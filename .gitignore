@@ -1,2 +1,10 @@
+# Code
+.vscode
+
 # Misc
 .DS_Store
+
+# Terraform files
+*.tfstate*
+.terraform/
+.terraform.lock.hcl
