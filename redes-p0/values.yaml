@@ -46,6 +46,7 @@ asterisk:
   nameOverride: asterisk
   namespace: private
   service:
+    signalingPort: 30560
     rtpRange:
       start: 31000
       end: 31100

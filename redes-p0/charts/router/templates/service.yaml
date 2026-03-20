@@ -11,6 +11,12 @@ spec:
   selector:
     app: {{ $.Values.nameOverride | default $.Release.Name }}
   ports:
-    {{- toYaml $.Values.service.ports | nindent 4 }}
+    {{- range $.Values.service.ports }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .targetPort }}
+      protocol: {{ .protocol }}
+      nodePort: {{ .nodePort }}
+    {{- end }}
     {{- include "router.portRange" . | nindent 4 }}
   type: {{ $.Values.service.type }}

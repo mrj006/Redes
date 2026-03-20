@@ -27,7 +27,7 @@ spec:
               echo "Getting public IP...";
               IP=$(curl -s ifconfig.me);
               echo -e "Public IP:\t$IP";
-              echo -e "[0.0.0.0-udp]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:5060\nexternal_media_address=$IP\nexternal_signaling_address=$IP\nexternal_signaling_port=30560\nallow_reload=no\ntos=cs3" > /etc/asterisk/pjsip.transports.conf;
+              echo -e "[0.0.0.0-udp]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{{ $.Values.service.bindingPort }}\nexternal_media_address=$IP\nexternal_signaling_address=$IP\nexternal_signaling_port={{ $.Values.service.signalingPort }}\nallow_reload=no\ntos=cs3" > /etc/asterisk/pjsip.transports.conf;
           volumeMounts:
             {{- toYaml $.Values.initVolumeMounts | nindent 14 }}
       containers:

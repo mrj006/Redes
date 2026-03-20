@@ -18,6 +18,8 @@ imagePullSecrets: []
 securityContext: {}
 
 service:
+  bindingPort: 5060
+  signalingPort: 5060
   ports:
     - name: pjsip-tcp
       port: 5060
