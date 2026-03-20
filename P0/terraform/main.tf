@@ -121,7 +121,6 @@ resource "aws_security_group" "redes-p0" {
 resource "aws_instance" "redes-p0-cluster" {
   ami           = "ami-0b6c6ebed2801a5cb"
   instance_type = "m7i-flex.large"
-  key_name      = "ec2-tutorial"
 
   root_block_device {
     volume_size = 30
