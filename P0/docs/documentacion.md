@@ -231,17 +231,80 @@ Init containers resuelven las IPs DNS de los servicios destino antes de arrancar
 
 ## 5. Pruebas
 
-> Esta sección será completada con capturas de pantalla y pasos de verificación.
+Las pruebas presentadas a continuación se realizaron mediante la implementación de Terraform y los recursos en AWS.  Primero, podemos observar la IP pública de la instancia EC2 siendo `3.94.22.152`.
+
+![Instancia EC2](imagenes_pruebas/InstanciaEC2_AWS.jpeg)
 
 ### 5.1 Verificación de pods y servicios
 
+Una vez que nos aseguramos de que la instancia EC2 está corriendo correctamente, se validan los pods y servicios creados. Para esto, se pueden utilizar los siguientes comandos: 
+
+```bash
+# Verificar que todos los pods estén corriendo
+kubectl get pods --all-namespaces
+
+# 4. Verificar los servicios creados
+kubectl get services --all-namespaces
+```
+![Pods corriendo](imagenes_pruebas/PodsRunning_EC2.jpeg)
+
+![Servicios corriendo](imagenes_pruebas/ServicesRunning_EC2_P1.jpeg)
+![Servicios corriendo](imagenes_pruebas/ServicesRunning_EC2_P2.jpeg)
+
 ### 5.2 Prueba Apache vía Ingress
+
+Para validar los servidores de Apache mediante el Ingress Controller, se utiliza la IP pública de la instancia EC2, junto con un buscador (Firefox, por ejemplo) y accedemos a las siguiente direcciones `http://3.94.22.152:30080/Apache1` y `http://3.94.22.152:30080/Apache2`.
+
+![IngressController_Apache1](imagenes_pruebas/IngressController_Apache1.jpeg)
+
+![IngressController_Apache2](imagenes_pruebas/IngressController_Apache2.jpeg)
 
 ### 5.3 Prueba Apache directo (NodePort)
 
-### 5.4 Prueba Asterisk (FreePBX UI)
+Cuando se validan los servidores de Apache directamente, se utiliza de igual forma la IP pública de la instancia EC2, junto con un buscador y accedemos a las siguientes direcciones `http://3.94.22.152:30880` y `http://3.94.22.152:30881`.
 
-### 5.5 Prueba VoIP con cliente SIP (Zoiper)
+![Apache1_Directo](imagenes_pruebas/PruebaDirecta_Apache1.jpeg)
+
+![Apache2_Directo](imagenes_pruebas/PruebaDirecta_Apache2.jpeg)
+
+### 5.4 Prueba VoIP con cliente SIP (MicroSIP)
+
+Para realizar la prueba de voz con un cliente SIP, se utilizó MicroSIP.  Este es un cliente muy liviano que puede descargarse desde la siguiente URL oficial `https://www.microsip.org/downloads`.  Es importante realizar las pruebas con dos dispositivos (en nuestro caso se realizó de una laptop a una computadora de escritorio) para que cada uno tenga una extensión a la que se pueda llamar o llamar desde ella. Una vez instalado y abierto MicroSIP, damos clic en la flecha que se encuentra en la esquina superior derecha y luego en "Edit Account".  Aquí vamos a utilizar los siguientes valores, como se aprecian en las imágenes también:
+
+```yaml
+# Extensión 1001
+accountName: Extension 1001
+sipServer: 3.94.22.152:30560
+username: 1001
+domain: 3.94.22.152:30560
+login: 1001
+password: 0666
+```
+![Configuración Extensión 1001](imagenes_pruebas/ConfigExtension_1001.jpeg)
+
+```yaml
+# Extensión 1002
+accountName: Extension 1002
+sipServer: 3.94.22.152:30560
+username: 1002
+domain: 3.94.22.152:30560
+login: 1002
+password: 0999
+```
+![Configuración Extensión 1002](imagenes_pruebas/ConfigExtension_1002.jpeg)
+
+Una vez finalizada la configuración, se procede a realizar una llamada de prueba.  Esta se efectuó desde la extensión 1001 hacia la 1002.
+
+![Llamada de salida de 1001 a 1002](imagenes_pruebas/OutgoingCall_1001to1002.jpeg)
+
+Podemos ver cómo aparece la llamada en la extensión 1002 y nos preparamos para contestar y mantener una conversación.
+
+![Llamada entrante a la extensión 1002](imagenes_pruebas/IncomingCall_1001to1002.jpeg)
+
+Una vez aceptada la llamada, podemos ver cómo se mantiene la llamada en ambos dispositivos y extensiones.  La llamada se da con normalidad hasta que se decide su terminación y se finaliza la prueba.
+
+![Llamada en curso](imagenes_pruebas/OngoingCall_1001.jpeg)
+![Llamada en curso](imagenes_pruebas/OngoingCall_1002.jpeg)
 
 ---
 
