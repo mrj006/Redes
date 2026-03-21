@@ -1,15 +1,15 @@
 # Proyecto Opcional — IC7602 Redes
+
 ## Semestre I 2026 — Instituto Tecnológico de Costa Rica
 
 ---
 
 | Integrante | Carné |
-|---|---|
+| --- | --- |
 | _Israel Antonio Herrera Campos_ | _2017080060_ |
 | _Kendall Josué Piedra Navarro_ | _2023164712_ |
 | _Raúl Sanabria Marroquín_ | _2020182835_ |
 | _Jose Pablo Sequeira Chacón_ | _2019380131_ |
-
 
 **Fecha:** Marzo 2026
 
@@ -19,13 +19,16 @@
 
 El Proyecto 0 del curso IC7602 consiste en desplegar un conjunto de servicios de red dentro de un clúster Kubernetes, automatizando su instalación mediante Helm. El proyecto simula un entorno de infraestructura real con separación de namespaces público/privado, enrutamiento de tráfico y un servidor VoIP.
 
-**Objetivos generales:**
-- Instalar y configurar servicios de red en un entorno containerizado
+### Objetivos generales
+
+- Instalar y configurar servicios de red en un entorno contenerizado
 - Configurar el acceso a los servicios mediante Kubernetes (Ingress, NodePort)
 - Automatizar el aprovisionamiento con Helm y kubectl
 - Automatizar la instalación completa con Docker y Kubernetes
 
-**Extra:** Implementación reproducible en AWS mediante Terraform, donde un script de `user_data` en el archivo de `main.tf` instala y configura todo automáticamente en una instancia EC2.
+### Extra
+
+Implementación reproducible en AWS mediante Terraform, el cual crea la infraestructura necesaria, instala los paquetes requeridos y ejecuta el _Helm chart_ del proyecto.
 
 ---
 
@@ -34,61 +37,34 @@ El Proyecto 0 del curso IC7602 consiste en desplegar un conjunto de servicios de
 ### A. Ejecución Local (sin Terraform)
 
 | Herramienta | Propósito |
-|---|---|
+| --- | --- |
 | Docker Desktop | Motor de contenedores |
 | kubectl | CLI de Kubernetes |
 | Helm | Gestor de paquetes K8s |
 | Kind | Clúster K8s local sobre Docker |
 | Navegador web | Verificar Apache e Ingress |
 | MicroSIP / Zoiper | Probar extensiones VoIP de Asterisk |
-
-**Crear el clúster Kind con port mappings requeridos:**
-
-```yaml
-# kind-config.yaml
-kind: Cluster
-apiVersion: kind.x-k8s.io/v1alpha4
-nodes:
-  - role: control-plane
-    extraPortMappings:
-      - containerPort: 30080
-        hostPort: 30080
-        protocol: TCP
-      - containerPort: 30880
-        hostPort: 30880
-        protocol: TCP
-      - containerPort: 30881
-        hostPort: 30881
-        protocol: TCP
-      - containerPort: 30560
-        hostPort: 30560
-        protocol: UDP
-      - containerPort: 31000
-        hostPort: 31000
-        protocol: UDP
-```
-
-```bash
-kind create cluster --config kind-config.yaml
-```
+| Acceso al router | Abrir los puertos requeridos |
 
 ### B. Ejecución en AWS con Terraform (extra)
 
 | Herramienta | Propósito |
-|---|---|
+| --- | --- |
 | Terraform CLI | Provisionar infraestructura en AWS |
-| AWS CLI | Autenticación y configuración de cuenta |
+| AWS CLI | Autenticación y configuración de cuenta. Requiere un par de llaves acceso y secreto para autenticarse |
 | Cuenta AWS | Permisos sobre EC2, VPC y Security Groups |
 | Navegador web | Verificar Apache e Ingress |
 | MicroSIP / Zoiper | Probar extensiones VoIP de Asterisk |
 
 **Configurar credenciales AWS:**
+
 ```bash
 aws configure
 # AWS Access Key ID, Secret Access Key, región (ej. us-east-1)
 ```
 
 **Comandos Terraform:**
+
 ```bash
 terraform init      # Inicializar providers y módulos
 terraform plan      # Ver los recursos que se crearán
@@ -97,16 +73,19 @@ terraform output public_ip   # Obtener la IP pública de la instancia EC2
 terraform destroy   # Eliminar todos los recursos al finalizar
 ```
 
-> El script de `user_data` instala Docker, Kind, kubectl, Helm y despliega el chart automáticamente en la instancia EC2. Esperar ~3-5 minutos tras `apply` para que la instalación complete.
-
 ---
 
 ## 3. Pasos para Ejecutar el Proyecto
 
-### Escenario Local
+### 1. Levantar la infraestructura
+
+#### 1.A. Escenario Local
 
 ```bash
-# 1. Crear el clúster Kind
+# 1. Ubicarse en el directorio "local" del repositorio
+cd <ubicacion_del_repo>/local
+
+# 2. Crear el clúster con la herramienta Kind
 kind create cluster --config kind-config.yaml
 
 # 2. Instalar el chart desde el registry OCI
@@ -115,32 +94,31 @@ helm install p0test oci://ghcr.io/mrj006/redes-p0:0.1.0
 # 3. Verificar que todos los pods estén Running
 kubectl get pods -A
 
-# 4. Acceder a los servicios (ver URLs abajo)
+# 4. Abrir los puertos en el router: 30080 (TCP), 30560 (UDP), 30880-30881 (TCP), 31000-31100 (UDP)
+# Este proceso varía seg;un el modelo del router, por lo que está fuera del alcance de esta documentación.
 ```
 
-### Escenario AWS (Terraform)
+#### 1.B. Escenario AWS (Terraform)
 
 ```bash
-# 1. Inicializar Terraform
+# 1. Ubicarse en el directorio "terraform" del repositorio
+cd <ubicacion_del_repo>/terraform
+
+# 2. Inicializar Terraform
 terraform init
 
-# 2. Aprovisionar infraestructura
+# 3. Aprovisionar infraestructura. Puede durar ~5 minutos
 terraform apply -auto-approve
 
-# 3. Esperar ~3-5 minutos
-
-# 4. Obtener IP pública
-terraform output public_ip
-
-# 5. Acceder a los servicios con la IP obtenida
+# 4. La IP pública se despliega al final del comando anterior
 ```
 
-### URLs de Acceso
+### 2. URLs de Acceso
 
 Reemplazar `<IP>` con `127.0.0.1` (local) o la IP pública de EC2 (AWS).
 
 | Servicio | URL |
-|---|---|
+| --- | --- |
 | Apache1 vía Ingress | `http://<IP>:30080/Apache1` |
 | Apache2 vía Ingress | `http://<IP>:30080/Apache2` |
 | Apache1 directo (NodePort) | `http://<IP>:30880` |
@@ -154,7 +132,7 @@ Reemplazar `<IP>` con `127.0.0.1` (local) o la IP pública de EC2 (AWS).
 ### Apache Server 1 y 2
 
 | Atributo | Apache1 | Apache2 |
-|---|---|---|
+| --- | --- | --- |
 | Imagen | `httpd:alpine` | `httpd:alpine` |
 | Namespace | `private` | `private` |
 | Tipo de servicio | ClusterIP | ClusterIP |
@@ -168,7 +146,7 @@ Cada servidor genera un `index.html` dinámico con el nombre del release Helm. S
 ### Ingress Controller
 
 | Atributo | Valor |
-|---|---|
+| --- | --- |
 | Imagen | `registry.k8s.io/ingress-nginx/controller:v1.15.0` |
 | Namespace | `public` |
 | Tipo de servicio | LoadBalancer (NodePort 30080) |
@@ -176,19 +154,19 @@ Cada servidor genera un `index.html` dinámico con el nombre del release Helm. S
 **Reglas de enrutamiento:**
 
 | Path | Backend |
-|---|---|
+| --- | --- |
 | `/Apache1` | `apache1.private.svc.cluster.local:8080` |
 | `/Apache2` | `apache2.private.svc.cluster.local:8081` |
 
 - Usa `rewrite-target` para quitar el prefijo del path antes de enviarlo al backend.
-- Los servicios puente `ingress-extra` son de tipo `ExternalName`, permitiendo al Ingress en namespace `public` resolver servicios en namespace `private`.
+- Los servicios puente `ingress-extra` son de tipo `ExternalName`, permitiendo al Ingress en namespace `public` resolver servicios en namespace `private`. Un `ExternalName` en Kubernetes cumple la función de un record de tipo `CNAME` en un servidor de DNS.
 
 ---
 
 ### Asterisk (FreePBX)
 
 | Atributo | Valor |
-|---|---|
+| --- | --- |
 | Imagen | `crazyquark/freepbx:15` |
 | Namespace | `private` |
 | Tipo de servicio | ClusterIP |
@@ -196,7 +174,7 @@ Cada servidor genera un `index.html` dinámico con el nombre del release Helm. S
 **Puertos:**
 
 | Puerto | Protocolo | Propósito |
-|---|---|---|
+| --- | --- | --- |
 | 5060 | TCP/UDP | SIP / PJSIP |
 | 5160 | TCP/UDP | PJSIP secundario |
 | 80 | TCP | Web UI (FreePBX) |
@@ -212,7 +190,7 @@ Un init container detecta la IP pública del nodo en tiempo de inicio y genera `
 ### Router
 
 | Atributo | Valor |
-|---|---|
+| --- | --- |
 | Imagen | `bgiddings/iptables:1.0` |
 | Namespace | `public` |
 | Tipo de servicio | NodePort |
@@ -220,7 +198,7 @@ Un init container detecta la IP pública del nodo en tiempo de inicio y genera `
 Init containers resuelven las IPs DNS de los servicios destino antes de arrancar. Al iniciar, configura reglas `iptables` (DNAT + MASQUERADE + FORWARD) para redirigir tráfico externo a servicios del namespace `private`:
 
 | Puerto externo | Protocolo | Destino interno |
-|---|---|---|
+| --- | --- | --- |
 | 30080 | TCP | Ingress Controller :80 |
 | 30880 | TCP | apache1 :8080 |
 | 30881 | TCP | apache2 :8081 |
@@ -237,16 +215,19 @@ Las pruebas presentadas a continuación se realizaron mediante la implementació
 
 ### 5.1 Verificación de pods y servicios
 
-Una vez que nos aseguramos de que la instancia EC2 está corriendo correctamente, se validan los pods y servicios creados. Para esto, se pueden utilizar los siguientes comandos: 
+Una vez que nos aseguramos de que la instancia EC2 está corriendo correctamente, se validan los pods y servicios creados. Para esto, se pueden utilizar los siguientes comandos:
 
 ```bash
 # Verificar que todos los pods estén corriendo
 kubectl get pods --all-namespaces
+```
 
-# 4. Verificar los servicios creados
+![Pods corriendo](imagenes_pruebas/PodsRunning_EC2.jpeg)
+
+```bash
+# Verificar los servicios creados
 kubectl get services --all-namespaces
 ```
-![Pods corriendo](imagenes_pruebas/PodsRunning_EC2.jpeg)
 
 ![Servicios corriendo](imagenes_pruebas/ServicesRunning_EC2_P1.jpeg)
 ![Servicios corriendo](imagenes_pruebas/ServicesRunning_EC2_P2.jpeg)
@@ -280,6 +261,7 @@ domain: 3.94.22.152:30560
 login: 1001
 password: 0666
 ```
+
 ![Configuración Extensión 1001](imagenes_pruebas/ConfigExtension_1001.jpeg)
 
 ```yaml
@@ -291,6 +273,7 @@ domain: 3.94.22.152:30560
 login: 1002
 password: 0999
 ```
+
 ![Configuración Extensión 1002](imagenes_pruebas/ConfigExtension_1002.jpeg)
 
 Una vez finalizada la configuración, se procede a realizar una llamada de prueba.  Esta se efectuó desde la extensión 1001 hacia la 1002.
@@ -311,9 +294,9 @@ Una vez aceptada la llamada, podemos ver cómo se mantiene la llamada en ambos d
 ## 6. Recomendaciones
 
 1. **Usar Helm desde el inicio:** Centraliza la configuración en `values.yaml` y elimina la necesidad de aplicar manifiestos manualmente.
-2. **Separar namespaces público/privado:** Aisla los servicios internos del acceso externo y hace la arquitectura más segura y comprensible.
+2. **Separar namespaces público/privado:** Aísla los servicios internos del acceso externo y hace la arquitectura más segura y comprensible.
 3. **Usar init containers para configuración dinámica:** Permiten resolver IPs, esperar dependencias y generar archivos de configuración antes de arrancar la aplicación principal.
-4. **Configurar health probes:** `readinessProbe` y `livenessProbe` en todos los deployments evitan que el tráfico llegue a pods no listos.
+4. **Configurar health probes:** Los _probes_ (`readinessProbe`, `livenessProbe`, `startupProbe`) permiten al cluster tomar acciones basado en el estado de los pods para solucionar problemas.
 5. **Publicar el Helm chart en un registry OCI:** Facilita la instalación con un solo comando (`helm install ... oci://...`) desde cualquier entorno.
 6. **Documentar y minimizar NodePorts:** Registrar todos los puertos usados y abrir únicamente los necesarios en el Security Group de AWS para reducir la superficie de ataque.
 7. **Usar ExternalName services para cruzar namespaces:** Permite que el Ingress en `public` resuelva servicios en `private` sin exponerlos directamente al exterior.
@@ -328,8 +311,8 @@ Una vez aceptada la llamada, podemos ver cómo se mantiene la llamada en ambos d
 1. Kubernetes permite separar servicios por namespaces con políticas de red claras, aplicando el principio de menor privilegio en infraestructura.
 2. Helm reduce drásticamente el tiempo de despliegue y elimina errores manuales al parametrizar toda la configuración en un solo archivo.
 3. Terraform permite reproducir la infraestructura en la nube de forma consistente y versionada, haciendo el entorno completamente reproducible.
-4. `iptables` sigue siendo una herramienta poderosa y eficiente para routing y NAT en entornos containerizados, incluso dentro de Kubernetes.
-5. FreePBX/Asterisk demuestra que servicios VoIP complejos pueden containerizarse exitosamente, aunque requieren configuración cuidadosa de puertos y transporte SIP.
+4. `iptables` sigue siendo una herramienta poderosa y eficiente para routing y NAT en entornos contenerizados, incluso dentro de Kubernetes.
+5. FreePBX/Asterisk demuestra que servicios VoIP complejos pueden contenerizarse exitosamente, aunque requieren configuración cuidadosa de puertos y transporte SIP.
 6. Los init containers son esenciales para escenarios de configuración dinámica, especialmente cuando la IP o el entorno no se conocen en tiempo de construcción de la imagen.
 7. La separación entre servicios públicos y privados mejora la seguridad y simplifica el razonamiento sobre el flujo de tráfico en el sistema.
 8. El Ingress Controller centraliza el acceso HTTP, elimina la necesidad de exponer múltiples puertos y facilita la gestión de rutas y certificados TLS.
