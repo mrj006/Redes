@@ -1,0 +1,23 @@
+<h1>Autrum Comparator</h1>
+<input type="file" id="atmfile" accept=".atm">
+<div id="controls">
+  <button class="icon-btn" id="record"><i class="fa-solid fa-circle fa-xl"></i></button>
+  <button class="icon-btn" disabled id="stop"><i class="fa-solid fa-stop fa-xl"></i></button>
+</div>
+<div id="results">
+  <p id="match-info">No match yet.</p>
+  <p id="confidence"></p>
+</div>
+<div class="graph-container" style="display: inline-flex; gap: 32px; justify-content: center; align-items: flex-start;">
+    <div style="display: flex; flex-direction: column; align-items: center;">
+        <div style="font-weight: bold; margin-bottom: 4px;">Reference</div>
+        <canvas id="refTimeCanvas" width="300" height="120" style="margin-bottom: 8px;"></canvas>
+        <canvas id="refFreqCanvas" width="300" height="120"></canvas>
+    </div>
+    <div style="display: flex; flex-direction: column; align-items: center;">
+        <div style="font-weight: bold; margin-bottom: 4px;">Recording</div>
+        <canvas id="recTimeCanvas" width="300" height="120" style="margin-bottom: 8px;"></canvas>
+        <canvas id="recFreqCanvas" width="300" height="120"></canvas>
+    </div>
+</div>
+<!-- <script type="module" src="/static/comparator.js"></script> -->

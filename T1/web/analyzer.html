@@ -1,0 +1,25 @@
+<h1>Autrum Analyzer</h1>
+<div id="input">
+  <div id="recording-controls">
+    <button class="icon-btn" id="record"><i class="fa-solid fa-circle fa-xl"></i></button>
+    <button class="icon-btn" disabled id="play"><i class="fa-solid fa-play fa-xl"></i></button>
+    <button class="icon-btn" disabled id="pause"><i class="fa-solid fa-pause fa-xl"></i></button>
+    <button class="icon-btn" disabled id="stop"><i class="fa-solid fa-stop fa-xl"></i></button>
+    <button class="icon-btn" disabled id="save"><i class="fa-solid fa-floppy-disk fa-xl"></i></button>
+  </div>
+  <div id="file-input">
+    <input type="file" id="wavfile" accept="audio/wav">
+  </div>
+<div id="export">
+  <button id="export">Export .atm</button>
+</div>
+</div>
+<div id="time-domain">
+  <h2>Time Domain</h2>
+  <canvas id="timeCanvas"></canvas>
+</div>
+<div id="freq-domain">
+  <h2>Frequency Domain</h2>
+  <canvas id="freqCanvas"></canvas>
+</div>
+<!-- <script type="module" src="/static/analyzer.js"></script> -->

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Autrum Main</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link defer="" type="text/css" rel="stylesheet" href="https://use.fontawesome.com/releases/v6.5.2/css/all.css">
+</head>
+
+<body id="main-body">
+    <h1>Autrum</h1>
+    <div id="nav">
+        <button class="nav-btn" onclick="loadComponent('analyzer')">Analyzer</button>
+        <button class="nav-btn" onclick="loadComponent('player')">Player</button>
+        <button class="nav-btn" onclick="loadComponent('comparator')">Comparator</button>
+    </div>
+    <div id="container"></div>
+    <script>
+        function loadComponent(component) {
+            let url = '/' + component;
+            fetch(url).then(response => response.text()).then(html => {
+                document.getElementById('container').innerHTML = html;
+
+                const script = document.createElement('script');
+                script.src = '/static/' + component + '.js';
+                script.type = 'module';
+                document.getElementById('container').appendChild(script);
+            });
+        }
+    </script>
+</body>
+
+</html>
