@@ -1,0 +1,64 @@
+:root {
+    --canvas-base-size: 90vw;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f8f9fa;
+    width: 90vw;
+    height: 90vh;
+}
+
+h1 {
+    color: #2c3e50;
+}
+
+canvas {
+    background: #fff;
+    border: 1px solid #ccc;
+    width: var(--canvas-base-size);
+    height: calc(var(--canvas-base-size) / 6);
+}
+
+button {
+    margin-right: 0.5em;
+}
+
+.icon-btn {
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    outline: inherit;
+}
+
+.icon-btn:disabled {
+    color: #ccc;
+    filter: grayscale(100%);
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+#results {
+    margin-top: 1em;
+}
+
+#container {
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+.nav-btn {
+    margin-right: 1em;
+}
+
+#recording-controls {
+    display: flex;
+    gap: 1em;
+    margin-bottom: 1em;
+    min-width: 200em;
+    max-width: 350em;
+}

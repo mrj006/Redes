@@ -1,0 +1,9 @@
+image:
+  repository: mrj006/autrum
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+service:
+  type: NodePort
+  autrumPort: 8080
+  nodePort: 30080
