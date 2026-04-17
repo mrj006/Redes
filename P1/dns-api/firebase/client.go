@@ -6,13 +6,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // Client accesses Firestore via REST API.
 type Client struct {
-	projectID string
-	apiKey    string
-	baseURL   string
+	projectID  string
+	apiKey     string
+	baseURL    string
+	httpClient *http.Client
 }
 
 // DNSRecord represents a document from the dns_records collection.
@@ -52,13 +54,14 @@ func NewClient(projectID, apiKey string) *Client {
 			"https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents",
 			projectID,
 		),
+		httpClient: &http.Client{Timeout: 5 * time.Second},
 	}
 }
 
 // DomainExists checks whether a domain has a record in dns_records.
 func (c *Client) DomainExists(domain string) (bool, error) {
 	docURL := fmt.Sprintf("%s/dns_records/%s?key=%s", c.baseURL, url.PathEscape(domain), c.apiKey)
-	resp, err := http.Get(docURL) //nolint:noctx
+	resp, err := c.httpClient.Get(docURL)
 	if err != nil {
 		return false, fmt.Errorf("firestore get: %w", err)
 	}
@@ -68,7 +71,7 @@ func (c *Client) DomainExists(domain string) (bool, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return false, fmt.Errorf("firestore status %d: %s", resp.StatusCode, body)
+		return false, fmt.Errorf("firestore status %d: %s", resp.StatusCode, string(body))
 	}
 	return true, nil
 }
@@ -76,7 +79,7 @@ func (c *Client) DomainExists(domain string) (bool, error) {
 // GetDNSRecord retrieves the DNS record for a domain.
 func (c *Client) GetDNSRecord(domain string) (*DNSRecord, error) {
 	docURL := fmt.Sprintf("%s/dns_records/%s?key=%s", c.baseURL, url.PathEscape(domain), c.apiKey)
-	resp, err := http.Get(docURL) //nolint:noctx
+	resp, err := c.httpClient.Get(docURL)
 	if err != nil {
 		return nil, fmt.Errorf("firestore get: %w", err)
 	}
@@ -95,7 +98,7 @@ func (c *Client) GetDNSRecord(domain string) (*DNSRecord, error) {
 // GetIPHealth retrieves the health state of an IP.
 func (c *Client) GetIPHealth(ip string) (*IPHealth, error) {
 	docURL := fmt.Sprintf("%s/ip_health/%s?key=%s", c.baseURL, url.PathEscape(ip), c.apiKey)
-	resp, err := http.Get(docURL) //nolint:noctx
+	resp, err := c.httpClient.Get(docURL)
 	if err != nil {
 		return nil, fmt.Errorf("firestore get: %w", err)
 	}
@@ -222,7 +225,9 @@ func parseWeightedIPs(v interface{}) []WeightedIP {
 			wMap, ok := wField.(map[string]interface{})
 			if ok {
 				if intVal, ok := wMap["integerValue"].(string); ok {
-					fmt.Sscanf(intVal, "%d", &wip.Weight) //nolint:errcheck
+					if _, err := fmt.Sscanf(intVal, "%d", &wip.Weight); err != nil {
+						continue
+					}
 				}
 			}
 		}
