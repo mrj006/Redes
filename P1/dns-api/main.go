@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -12,7 +13,7 @@ import (
 func main() {
 	projectID := requiredEnv("FIREBASE_PROJECT_ID")
 	apiKey := requiredEnv("FIREBASE_API_KEY")
-	upstreamDNS := envOrDefault("UPSTREAM_DNS", "8.8.8.8") + ":53"
+	upstreamDNS := resolveUpstreamAddr(envOrDefault("UPSTREAM_DNS", "8.8.8.8"))
 	port := envOrDefault("PORT", "8080")
 
 	router := gin.Default()
@@ -42,4 +43,11 @@ func envOrDefault(key, defaultVal string) string {
 		return val
 	}
 	return defaultVal
+}
+
+func resolveUpstreamAddr(host string) string {
+	if strings.Contains(host, ":") {
+		return host
+	}
+	return host + ":53"
 }
