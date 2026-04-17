@@ -29,9 +29,14 @@ func NewDNSResolverHandler(upstreamAddr string) gin.HandlerFunc {
 			return
 		}
 
+		if len(queryBytes) < 12 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "paquete DNS invalido: minimo 12 bytes requeridos"})
+			return
+		}
+
 		responseBytes, err := udp.ForwardDNSQuery(queryBytes, upstreamAddr, 5000)
 		if err != nil {
-			log.Printf("ForwardDNSQuery error to %s: %v", upstreamAddr, err)
+			log.Printf("ForwardDNSQuery error to %s from %s: %v", upstreamAddr, ctx.ClientIP(), err)
 			ctx.JSON(http.StatusBadGateway, gin.H{"error": "no fue posible resolver la consulta DNS"})
 			return
 		}
