@@ -61,4 +61,7 @@ func TestExistsHandler_ReturnsBadRequestWithoutDomain(t *testing.T) {
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("status esperado 400, got %d", rr.Code)
 	}
+	if rr.Body.String() != `{"error":"parametro domain requerido"}` {
+		t.Errorf("body esperado error message, got %s", rr.Body.String())
+	}
 }

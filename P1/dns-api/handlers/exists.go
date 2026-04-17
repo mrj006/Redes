@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"dns-api/firebase"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -18,7 +19,8 @@ func NewExistsHandler(projectID, apiKey string) gin.HandlerFunc {
 		}
 		exists, err := client.DomainExists(domain)
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			log.Printf("DomainExists error for %s: %v", domain, err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "no fue posible verificar el dominio"})
 			return
 		}
 		ctx.JSON(http.StatusOK, gin.H{"exists": exists})
