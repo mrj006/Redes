@@ -30,5 +30,10 @@ func ForwardDNSQuery(query []byte, upstreamAddr string, timeoutMs int) ([]byte, 
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
+
+	if n == len(buf) {
+		return nil, fmt.Errorf("respuesta truncada: se recibieron %d bytes (máximo del buffer)", n)
+	}
+
 	return buf[:n], nil
 }

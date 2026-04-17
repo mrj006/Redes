@@ -13,7 +13,10 @@ func TestForwardDNSQuery_ReturnsResponse(t *testing.T) {
 	rawHex := "abcd01000001000000000000" +
 		"06676f6f676c6503636f6d00" + // \x06google\x03com\x00
 		"00010001"                    // QTYPE=A, QCLASS=IN
-	queryBytes, _ := hex.DecodeString(rawHex)
+	queryBytes, err := hex.DecodeString(rawHex)
+	if err != nil {
+		t.Fatalf("error decodificando hex del query DNS: %v", err)
+	}
 
 	response, err := udp.ForwardDNSQuery(queryBytes, "8.8.8.8:53", 3000)
 	if err != nil {
