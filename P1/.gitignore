@@ -1,5 +1,38 @@
+# Credenciales y entorno local
 .env
 firebase-service-account.json
-*.tgz
+
+# Artefactos de compilación C/C++ (dns-interceptor, health-checker)
+build/
+*.o
+*.a
+*.so
+dns_interceptor
+health_checker
+dns_tests
+checker_tests
+
+# Artefactos Go (dns-api)
+dns-api/dns-api
+
+# Artefactos React/Node (dns-ui)
+dist/
 node_modules/
+coverage/
+
+# Python
 __pycache__/
+*.pyc
+.venv/
+venv/
+
+# Helm/Docker
+*.tgz
+redes-p0-*.tgz
+
+# Archivos de editor y OS
+.DS_Store
+.vscode/
+.idea/
+*.log
+docker-compose.override.yaml
