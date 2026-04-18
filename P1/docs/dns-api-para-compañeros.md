@@ -1,6 +1,86 @@
 # DNS API — Guía rápida para el equipo
 
-El DNS API corre en `http://dns-api:8080` dentro de la red Docker (`dns-net`). Si estás probando local sin Docker Compose, es `http://localhost:8080`.
+---
+
+## Setup inicial (una sola vez)
+
+```bash
+git clone git@github-marroquin:IsraelHerreraC/2026-01-IC7602.git
+cd 2026-01-IC7602/P1
+```
+
+Las credenciales de Firebase ya están en el `.env` del repo, no hay que configurar nada.
+
+---
+
+## Levantar el DNS API
+
+```bash
+docker compose up --build dns-api
+```
+
+Verificar que está vivo:
+
+```bash
+curl http://localhost:8080/health
+# {"status":"ok"}
+```
+
+Desde aquí ya podés hacer requests a todos los endpoints de abajo con `http://localhost:8080`.
+
+---
+
+## Poblar Firebase con datos de prueba
+
+Si los endpoints devuelven listas vacías:
+
+```bash
+cd firebase
+python3 seed.py
+```
+
+Esto carga: `single.test.local`, `multi.test.local`, `geo.test.local`, `weight.test.local`, `round-trip.test.local` y entradas de IP-to-Country.
+
+---
+
+## Cuando tengas tu componente listo
+
+Cada componente se levanta junto al DNS API con:
+
+```bash
+# Interceptor
+docker compose up --build dns-api dns-interceptor
+
+# Health Checker
+docker compose up --build dns-api health-checker
+
+# UI
+docker compose up --build dns-api dns-ui
+
+# Todo junto
+docker compose up --build
+```
+
+Para probar el Interceptor end-to-end una vez que esté corriendo:
+
+```bash
+# Apuntar nslookup al contenedor (puerto 53 local)
+nslookup single.test.local 127.0.0.1
+# Debe responder con 10.0.0.1
+```
+
+Para probar la UI: abrir `http://localhost:3000` en el browser.
+
+Para ver los logs de un servicio específico:
+
+```bash
+docker compose logs -f dns-api
+docker compose logs -f dns-interceptor
+```
+
+---
+
+Dentro de la red Docker el DNS API se llama como `http://dns-api:8080`. Para pruebas locales directas es `http://localhost:8080`.
 
 ---
 
