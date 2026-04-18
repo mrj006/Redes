@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -45,6 +46,14 @@ type IPHealth struct {
 	Healthy   bool               `json:"healthy"`
 	Votes     map[string]bool    `json:"votes"`
 	LatencyMs map[string]float64 `json:"latency_ms"`
+}
+
+// IPToCountry maps a CIDR range to a country with geolocation data.
+type IPToCountry struct {
+	CIDR    string  `json:"cidr"`
+	Country string  `json:"country"`
+	Lat     float64 `json:"lat"`
+	Lon     float64 `json:"lon"`
 }
 
 // NewClient creates a new Firestore client.
@@ -176,6 +185,226 @@ func (c *Client) UpsertDNSRecord(domain string, record *DNSRecord) error {
 
 func (c *Client) DeleteDNSRecord(domain string) error {
 	docURL := fmt.Sprintf("%s/dns_records/%s?key=%s", c.baseURL, url.PathEscape(domain), c.apiKey)
+	req, err := http.NewRequest(http.MethodDelete, docURL, nil)
+	if err != nil {
+		return fmt.Errorf("new request: %w", err)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("firestore delete: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("firestore delete status %d: %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
+func (c *Client) UpdateIPHealthVote(ip, checkerID string, healthy bool, latencyMs float64) error {
+	docURL := fmt.Sprintf("%s/ip_health/%s?key=%s", c.baseURL, url.PathEscape(ip), c.apiKey)
+
+	votes := map[string]bool{}
+	latencies := map[string]float64{}
+
+	resp, err := c.httpClient.Get(docURL)
+	if err != nil {
+		return fmt.Errorf("firestore get: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusOK {
+		var raw map[string]interface{}
+		if err := json.NewDecoder(resp.Body).Decode(&raw); err == nil {
+			if fields, ok := raw["fields"].(map[string]interface{}); ok {
+				if v, ok := fields["votes"]; ok {
+					votes = parseBoolMap(v)
+				}
+				if v, ok := fields["latency_ms"]; ok {
+					latencies = parseFloatMap(v)
+				}
+			}
+		}
+	}
+
+	votes[checkerID] = healthy
+	latencies[checkerID] = latencyMs
+
+	trueCount := 0
+	for _, v := range votes {
+		if v {
+			trueCount++
+		}
+	}
+	isHealthy := trueCount > len(votes)/2
+
+	voteFields := map[string]interface{}{}
+	for k, v := range votes {
+		voteFields[k] = map[string]interface{}{"booleanValue": v}
+	}
+	latencyFields := map[string]interface{}{}
+	for k, v := range latencies {
+		latencyFields[k] = map[string]interface{}{"doubleValue": v}
+	}
+
+	doc := map[string]interface{}{
+		"fields": map[string]interface{}{
+			"healthy":      map[string]interface{}{"booleanValue": isHealthy},
+			"votes":        map[string]interface{}{"mapValue": map[string]interface{}{"fields": voteFields}},
+			"latency_ms":   map[string]interface{}{"mapValue": map[string]interface{}{"fields": latencyFields}},
+			"last_checked": map[string]interface{}{"stringValue": time.Now().UTC().Format(time.RFC3339)},
+		},
+	}
+
+	body, _ := json.Marshal(doc)
+	req, err := http.NewRequest(http.MethodPatch, docURL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("new request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	patchResp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("firestore patch: %w", err)
+	}
+	defer patchResp.Body.Close()
+	if patchResp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(patchResp.Body)
+		return fmt.Errorf("firestore patch status %d: %s", patchResp.StatusCode, string(b))
+	}
+	return nil
+}
+
+func (c *Client) UpsertChecker(checkerID string, lat, lon float64, country, city string) error {
+	docURL := fmt.Sprintf("%s/health_checkers/%s?key=%s", c.baseURL, url.PathEscape(checkerID), c.apiKey)
+	doc := map[string]interface{}{
+		"fields": map[string]interface{}{
+			"lat":       map[string]interface{}{"doubleValue": lat},
+			"lon":       map[string]interface{}{"doubleValue": lon},
+			"country":   map[string]interface{}{"stringValue": country},
+			"city":      map[string]interface{}{"stringValue": city},
+			"last_seen": map[string]interface{}{"stringValue": time.Now().UTC().Format(time.RFC3339)},
+		},
+	}
+	body, _ := json.Marshal(doc)
+	req, err := http.NewRequest(http.MethodPatch, docURL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("new request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("firestore patch: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("firestore patch status %d: %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
+func (c *Client) ListIPToCountry() ([]*IPToCountry, error) {
+	colURL := fmt.Sprintf("%s/ip_to_country?key=%s", c.baseURL, c.apiKey)
+	resp, err := c.httpClient.Get(colURL)
+	if err != nil {
+		return nil, fmt.Errorf("firestore list: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var raw map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode list response: %w", err)
+	}
+
+	var result []*IPToCountry
+	docs, ok := raw["documents"].([]interface{})
+	if !ok {
+		return result, nil
+	}
+	for _, d := range docs {
+		doc, ok := d.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, _ := doc["name"].(string)
+		parts := strings.Split(name, "/")
+		docID := strings.ReplaceAll(parts[len(parts)-1], "_", "/")
+
+		fields, ok := doc["fields"].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		entry := &IPToCountry{CIDR: docID}
+		if v, ok := fields["country"]; ok {
+			entry.Country = stringValue(v)
+		}
+		if v, ok := fields["lat"]; ok {
+			if m, ok := v.(map[string]interface{}); ok {
+				entry.Lat, _ = m["doubleValue"].(float64)
+			}
+		}
+		if v, ok := fields["lon"]; ok {
+			if m, ok := v.(map[string]interface{}); ok {
+				entry.Lon, _ = m["doubleValue"].(float64)
+			}
+		}
+		result = append(result, entry)
+	}
+	return result, nil
+}
+
+func (c *Client) GetCountryForIP(ip string) (string, error) {
+	clientIP := net.ParseIP(ip)
+	if clientIP == nil {
+		return "", fmt.Errorf("IP invalida: %s", ip)
+	}
+	entries, err := c.ListIPToCountry()
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		_, cidr, err := net.ParseCIDR(entry.CIDR)
+		if err != nil {
+			continue
+		}
+		if cidr.Contains(clientIP) {
+			return entry.Country, nil
+		}
+	}
+	return "", nil
+}
+
+func (c *Client) UpsertIPToCountry(cidr, country string, lat, lon float64) error {
+	docID := strings.ReplaceAll(cidr, "/", "_")
+	docURL := fmt.Sprintf("%s/ip_to_country/%s?key=%s", c.baseURL, url.PathEscape(docID), c.apiKey)
+	doc := map[string]interface{}{
+		"fields": map[string]interface{}{
+			"country": map[string]interface{}{"stringValue": country},
+			"lat":     map[string]interface{}{"doubleValue": lat},
+			"lon":     map[string]interface{}{"doubleValue": lon},
+		},
+	}
+	body, _ := json.Marshal(doc)
+	req, err := http.NewRequest(http.MethodPatch, docURL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("new request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("firestore patch: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("firestore patch status %d: %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
+func (c *Client) DeleteIPToCountry(cidr string) error {
+	docID := strings.ReplaceAll(cidr, "/", "_")
+	docURL := fmt.Sprintf("%s/ip_to_country/%s?key=%s", c.baseURL, url.PathEscape(docID), c.apiKey)
 	req, err := http.NewRequest(http.MethodDelete, docURL, nil)
 	if err != nil {
 		return fmt.Errorf("new request: %w", err)
@@ -346,6 +575,52 @@ func parseGeoIPs(v interface{}) []GeoIP {
 			IPs:     arrayStringValues(innerFields["ips"]),
 		}
 		result = append(result, geo)
+	}
+	return result
+}
+
+func parseBoolMap(v interface{}) map[string]bool {
+	result := map[string]bool{}
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return result
+	}
+	mapVal, ok := m["mapValue"].(map[string]interface{})
+	if !ok {
+		return result
+	}
+	fields, ok := mapVal["fields"].(map[string]interface{})
+	if !ok {
+		return result
+	}
+	for k, val := range fields {
+		result[k] = boolValue(val)
+	}
+	return result
+}
+
+func parseFloatMap(v interface{}) map[string]float64 {
+	result := map[string]float64{}
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return result
+	}
+	mapVal, ok := m["mapValue"].(map[string]interface{})
+	if !ok {
+		return result
+	}
+	fields, ok := mapVal["fields"].(map[string]interface{})
+	if !ok {
+		return result
+	}
+	for k, val := range fields {
+		fm, ok := val.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if f, ok := fm["doubleValue"].(float64); ok {
+			result[k] = f
+		}
 	}
 	return result
 }
