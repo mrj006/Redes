@@ -17,8 +17,30 @@ func main() {
 	port := envOrDefault("PORT", "8080")
 
 	router := gin.Default()
+
+	// Interceptor
 	router.GET("/api/exists", handlers.NewExistsHandler(projectID, apiKey))
 	router.POST("/api/dns_resolver", handlers.NewDNSResolverHandler(upstreamDNS))
+	router.GET("/api/record", handlers.NewRecordHandler(projectID, apiKey))
+	router.GET("/api/ip_health", handlers.NewIPHealthGetHandler(projectID, apiKey))
+	router.GET("/api/ip_to_country/lookup", handlers.NewLookupIPToCountryHandler(projectID, apiKey))
+
+	// Health Checker
+	router.POST("/api/ip_health", handlers.NewIPHealthPostHandler(projectID, apiKey))
+	router.POST("/api/checkers", handlers.NewCheckersHandler(projectID, apiKey))
+
+	// UI — DNS Records CRUD
+	router.GET("/api/records", handlers.NewListRecordsHandler(projectID, apiKey))
+	router.POST("/api/records", handlers.NewCreateRecordHandler(projectID, apiKey))
+	router.PUT("/api/records/:domain", handlers.NewUpdateRecordHandler(projectID, apiKey))
+	router.DELETE("/api/records/:domain", handlers.NewDeleteRecordHandler(projectID, apiKey))
+
+	// UI — IP to Country CRUD
+	router.GET("/api/ip_to_country", handlers.NewListIPToCountryHandler(projectID, apiKey))
+	router.POST("/api/ip_to_country", handlers.NewCreateIPToCountryHandler(projectID, apiKey))
+	router.PUT("/api/ip_to_country/:cidr", handlers.NewUpdateIPToCountryHandler(projectID, apiKey))
+	router.DELETE("/api/ip_to_country/:cidr", handlers.NewDeleteIPToCountryHandler(projectID, apiKey))
+
 	router.GET("/health", func(ctx *gin.Context) {
 		ctx.JSON(200, gin.H{"status": "ok"})
 	})
