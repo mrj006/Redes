@@ -1,11 +1,13 @@
 package firebase
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -112,6 +114,82 @@ func (c *Client) GetIPHealth(ip string) (*IPHealth, error) {
 		return nil, fmt.Errorf("decode firestore response: %w", err)
 	}
 	return parseIPHealth(raw)
+}
+
+func (c *Client) ListDNSRecords() (map[string]*DNSRecord, error) {
+	colURL := fmt.Sprintf("%s/dns_records?key=%s", c.baseURL, c.apiKey)
+	resp, err := c.httpClient.Get(colURL)
+	if err != nil {
+		return nil, fmt.Errorf("firestore list: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var raw map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode list response: %w", err)
+	}
+
+	result := map[string]*DNSRecord{}
+	docs, ok := raw["documents"].([]interface{})
+	if !ok {
+		return result, nil
+	}
+	for _, d := range docs {
+		doc, ok := d.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, _ := doc["name"].(string)
+		parts := strings.Split(name, "/")
+		docID := parts[len(parts)-1]
+		record, err := parseFirestoreDoc(doc)
+		if err != nil {
+			continue
+		}
+		result[docID] = record
+	}
+	return result, nil
+}
+
+func (c *Client) UpsertDNSRecord(domain string, record *DNSRecord) error {
+	docURL := fmt.Sprintf("%s/dns_records/%s?key=%s", c.baseURL, url.PathEscape(domain), c.apiKey)
+	body, err := json.Marshal(dnsRecordToFirestore(record))
+	if err != nil {
+		return fmt.Errorf("marshal record: %w", err)
+	}
+	req, err := http.NewRequest(http.MethodPatch, docURL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("new request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("firestore patch: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("firestore patch status %d: %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
+func (c *Client) DeleteDNSRecord(domain string) error {
+	docURL := fmt.Sprintf("%s/dns_records/%s?key=%s", c.baseURL, url.PathEscape(domain), c.apiKey)
+	req, err := http.NewRequest(http.MethodDelete, docURL, nil)
+	if err != nil {
+		return fmt.Errorf("new request: %w", err)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("firestore delete: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("firestore delete status %d: %s", resp.StatusCode, string(b))
+	}
+	return nil
 }
 
 func parseFirestoreDoc(raw map[string]interface{}) (*DNSRecord, error) {
@@ -270,4 +348,53 @@ func parseGeoIPs(v interface{}) []GeoIP {
 		result = append(result, geo)
 	}
 	return result
+}
+
+func dnsRecordToFirestore(record *DNSRecord) map[string]interface{} {
+	fields := map[string]interface{}{
+		"type": map[string]interface{}{"stringValue": record.Type},
+	}
+	if record.IP != "" {
+		fields["ip"] = map[string]interface{}{"stringValue": record.IP}
+	}
+	if len(record.IPs) > 0 {
+		values := make([]interface{}, len(record.IPs))
+		for i, ip := range record.IPs {
+			values[i] = map[string]interface{}{"stringValue": ip}
+		}
+		fields["ips"] = map[string]interface{}{"arrayValue": map[string]interface{}{"values": values}}
+	}
+	if len(record.WeightedIPs) > 0 {
+		values := make([]interface{}, len(record.WeightedIPs))
+		for i, wip := range record.WeightedIPs {
+			values[i] = map[string]interface{}{
+				"mapValue": map[string]interface{}{
+					"fields": map[string]interface{}{
+						"ip":     map[string]interface{}{"stringValue": wip.IP},
+						"weight": map[string]interface{}{"integerValue": fmt.Sprintf("%d", wip.Weight)},
+					},
+				},
+			}
+		}
+		fields["weighted_ips"] = map[string]interface{}{"arrayValue": map[string]interface{}{"values": values}}
+	}
+	if len(record.GeoIPs) > 0 {
+		values := make([]interface{}, len(record.GeoIPs))
+		for i, geo := range record.GeoIPs {
+			ipValues := make([]interface{}, len(geo.IPs))
+			for j, ip := range geo.IPs {
+				ipValues[j] = map[string]interface{}{"stringValue": ip}
+			}
+			values[i] = map[string]interface{}{
+				"mapValue": map[string]interface{}{
+					"fields": map[string]interface{}{
+						"country": map[string]interface{}{"stringValue": geo.Country},
+						"ips":     map[string]interface{}{"arrayValue": map[string]interface{}{"values": ipValues}},
+					},
+				},
+			}
+		}
+		fields["geo_ips"] = map[string]interface{}{"arrayValue": map[string]interface{}{"values": values}}
+	}
+	return map[string]interface{}{"fields": fields}
 }
