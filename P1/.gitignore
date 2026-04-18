@@ -1,5 +1,4 @@
 # Credenciales y entorno local
-.env
 firebase-service-account.json
 
 # Artefactos de compilación C/C++ (dns-interceptor, health-checker)
