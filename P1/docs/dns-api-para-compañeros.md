@@ -1,4 +1,4 @@
-# DNS API — Guía rápida para el equipo
+# DNS API + DNS Interceptor — Guía rápida para el equipo
 
 ---
 
@@ -43,33 +43,83 @@ Esto carga: `single.test.local`, `multi.test.local`, `geo.test.local`, `weight.t
 
 ---
 
-## Cuando tengas tu componente listo
+## Levantar el DNS Interceptor
 
-Cada componente se levanta junto al DNS API con:
+El interceptor ya está implementado. Para correrlo junto al DNS API:
 
 ```bash
-# Interceptor
 docker compose up --build dns-api dns-interceptor
+```
 
+Verificar que arrancó:
+
+```bash
+docker compose logs dns-interceptor
+# dns-interceptor escuchando en puerto 53
+# DNS API: http://dns-api:8080
+```
+
+### Probar cada tipo de registro
+
+```bash
+# single → siempre la misma IP
+nslookup single.test.local 127.0.0.1
+# Address: 10.0.0.1
+
+# multi → rota entre IPs (round-robin)
+nslookup multi.test.local 127.0.0.1   # 10.0.0.2
+nslookup multi.test.local 127.0.0.1   # 10.0.0.3
+nslookup multi.test.local 127.0.0.1   # 10.0.0.4
+
+# weight → distribución 70/30
+nslookup weight.test.local 127.0.0.1  # 10.0.0.5 o 10.0.0.6
+
+# geo → IP del país del cliente (necesita ip_to_country cargado)
+nslookup geo.test.local 127.0.0.1     # 10.0.0.7 si cliente es CR
+
+# round-trip → primera IP healthy
+nslookup roundtrip.test.local 127.0.0.1
+
+# dominio externo → forward a 8.8.8.8
+nslookup google.com 127.0.0.1
+```
+
+Los logs del interceptor muestran cada decisión en tiempo real:
+
+```
+[query] 172.18.0.1 dominio=single.test.local
+[local] single.test.local → 10.0.0.1 (tipo=single)
+
+[query] 172.18.0.1 dominio=geo.test.local
+[geo]   cliente 172.18.0.1 → país=CR
+[local] geo.test.local → 10.0.0.7 (tipo=geo)
+
+[query] 172.18.0.1 dominio=google.com
+[fwd]   google.com → 8.8.8.8
+```
+
+### Prueba de concurrencia
+
+```bash
+for i in $(seq 1 20); do nslookup multi.test.local 127.0.0.1 & done; wait
+```
+
+Debe distribuir equitativamente entre las IPs del registro.
+
+---
+
+## Cuando tengas tu componente listo
+
+```bash
 # Health Checker
-docker compose up --build dns-api health-checker
+docker compose up --build dns-api dns-interceptor health-checker
 
 # UI
-docker compose up --build dns-api dns-ui
+docker compose up --build dns-api dns-interceptor dns-ui
 
 # Todo junto
 docker compose up --build
 ```
-
-Para probar el Interceptor end-to-end una vez que esté corriendo:
-
-```bash
-# Apuntar nslookup al contenedor (puerto 53 local)
-nslookup single.test.local 127.0.0.1
-# Debe responder con 10.0.0.1
-```
-
-Para probar la UI: abrir `http://localhost:3000` en el browser.
 
 Para ver los logs de un servicio específico:
 

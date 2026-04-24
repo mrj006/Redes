@@ -1,6 +1,6 @@
-# Proyecto 1 — DNS API
+# Proyecto 1 — DNS API y DNS Interceptor
 
-**Tecnológico de Costa Rica — Bases de Datos II (IC 4302)**
+**Tecnológico de Costa Rica — Redes (IC7602)**
 **Primer Semestre 2026**
 **Integrante:** Raúl Sanabria Marroquín
 
@@ -8,7 +8,7 @@
 
 ## Tabla de contenidos
 
-1. [Descripción del componente](#1-descripción-del-componente)
+1. [Descripción de los componentes](#1-descripción-de-los-componentes)
 2. [Arquitectura](#2-arquitectura)
 3. [Tecnologías utilizadas](#3-tecnologías-utilizadas)
 4. [Estructura del código](#4-estructura-del-código)
@@ -21,15 +21,29 @@
 
 ---
 
-## 1. Descripción del componente
+## 1. Descripción de los componentes
 
-El DNS API es una API REST implementada en Go que actúa como intermediario entre el DNS Interceptor (C++) y el resto del sistema. Su rol principal es:
+### DNS API (Go)
+
+API REST que actúa como intermediario entre el DNS Interceptor y el resto del sistema. Sus responsabilidades son:
 
 - Consultar Firebase Firestore para determinar si un dominio tiene registro propio.
 - Reenviar paquetes DNS binarios a un servidor DNS externo (por defecto 8.8.8.8) cuando no existe registro local.
-- Exponer endpoints de escritura y lectura para que el Health Checker registre resultados de salud y para que la DNS UI administre registros.
+- Exponer endpoints de lectura para el DNS Interceptor y de escritura para el Health Checker y la DNS UI.
 
-El componente no implementa lógica de resolución DNS por tipo de registro. Esa lógica es responsabilidad del DNS Interceptor. El DNS API se limita a proveer los datos necesarios para que el Interceptor tome sus decisiones.
+El DNS API no implementa lógica de resolución por tipo de registro. Esa responsabilidad pertenece al DNS Interceptor.
+
+### DNS Interceptor (C++)
+
+Servidor UDP en C++ que escucha en el puerto 53 e intercepta todas las consultas DNS antes de que lleguen a un resolver externo. Su lógica de decisión por paquete es:
+
+1. Si el paquete es un query estándar (QR=0, OPCODE=0): extraer el dominio.
+2. Consultar al DNS API si el dominio existe en Firebase.
+3. Si existe: obtener el registro, seleccionar una IP según el tipo (`single`, `multi`, `weight`, `geo`, `round-trip`) y verificar que esté healthy.
+4. Si no existe, o la IP está unhealthy: codificar el paquete en Base64 y enviarlo al DNS API para que lo reenvíe a 8.8.8.8.
+5. Devolver la respuesta DNS al cliente original.
+
+Cada paquete UDP se maneja en un thread separado (`std::thread::detach`) para atender múltiples clientes concurrentemente.
 
 ---
 
@@ -85,15 +99,21 @@ DNS Interceptor                    DNS API                     8.8.8.8
 
 | Tecnología | Versión | Uso |
 |---|---|---|
-| Go | 1.22 | Lenguaje principal del DNS API |
+| Go | 1.22 | Lenguaje del DNS API |
 | Gin | 1.9.1 | Framework HTTP para las rutas REST |
+| C++ | 17 | Lenguaje del DNS Interceptor |
+| libcurl | 8.14 | Llamadas HTTP desde C++ al DNS API |
+| GoogleTest | 1.14 | Framework de pruebas unitarias del Interceptor |
+| CMake | 3.16+ | Build system del Interceptor |
 | Firebase Firestore | REST API | Almacenamiento de registros DNS |
-| Docker | 24+ | Contenedorización del servicio |
+| Docker | 24+ | Contenedorización de ambos servicios |
 | Docker Compose | 2+ | Orquestación local del sistema completo |
 
 ---
 
 ## 4. Estructura del código
+
+### DNS API
 
 ```
 dns-api/
@@ -124,12 +144,34 @@ dns-api/
     └── ip_to_country_test.go
 ```
 
-**Decisiones de diseño:**
+### DNS Interceptor
 
-- Cada handler vive en su propio archivo. Esto mantiene la responsabilidad única y facilita encontrar el código de cada endpoint.
-- El cliente Firebase (`client.go`) encapsula toda la lógica de serialización del formato propietario de Firestore. Los handlers no saben que los datos vienen de Firestore.
-- El módulo `udp/forwarder.go` no interpreta paquetes DNS. Solo transporta bytes. Esto mantiene la separación entre transporte y protocolo.
-- Ningún valor está quemado en el código. Toda configuración se inyecta via variables de entorno.
+```
+dns-interceptor/
+├── CMakeLists.txt            Build: dns_lib + dns_interceptor + tests con GoogleTest
+├── Dockerfile                Build multi-etapa (alpine builder → alpine runtime)
+└── src/
+    ├── main.cpp              UDP socket, recvfrom loop, std::thread::detach por paquete
+    ├── dns_packet.h          Constantes DNS, structs DNSQuestion/DNSRecord/WeightedIP/GeoEntry
+    ├── dns_parser.h/cpp      Bytes UDP crudos → DNSQuestion (dominio, qtype, qclass)
+    ├── dns_builder.h/cpp     Construye respuesta DNS A-record válida (RFC 1035)
+    ├── api_client.h/cpp      HTTP hacia el DNS API con libcurl, Base64, JSON parsing manual
+    ├── record_selector.h/cpp Lógica de selección de IP por tipo de registro
+    └── tests/
+        ├── test_dns_parser.cpp    7 pruebas: extracción de dominio, qtype, qclass, buffer overrun
+        ├── test_dns_builder.cpp   9 pruebas: QR=1, ANCOUNT=1, IP en RDATA, puntero comprimido
+        └── test_record_selector.cpp  placeholder (compilable)
+```
+
+**Decisiones de diseño del Interceptor:**
+
+- Cada paquete UDP se maneja en un `std::thread::detach`. El loop principal vuelve a `recvfrom` inmediatamente sin esperar.
+- `sendto` en UDP es thread-safe a nivel del kernel. No requiere mutex.
+- Cada llamada HTTP crea su propio `CURL*` handle y lo destruye al terminar. Esto garantiza thread safety sin compartir estado.
+- `curl_global_init` se llama una sola vez en `main()` antes de crear cualquier thread.
+- El contador de round-robin es `std::atomic<uint64_t>` para evitar race conditions sin mutex.
+- El generador aleatorio de `weight` y `geo` usa `thread_local std::mt19937` para que cada thread tenga su propio estado.
+- Si `ip_is_healthy` no encuentra votos en Firebase (health checker aún no corrió), asume healthy y resuelve igual.
 
 ---
 
@@ -358,7 +400,7 @@ curl -X DELETE http://localhost:8080/api/ip_to_country/10.0.0.0~8
 
 ## 8. Pruebas realizadas
 
-El DNS API cuenta con 27 pruebas unitarias e integración que cubren todos los endpoints y la lógica del cliente Firebase.
+El sistema cuenta con **44 pruebas** en total: 27 del DNS API (Go) y 17 del DNS Interceptor (C++), más pruebas de integración end-to-end con tráfico DNS real.
 
 ### Correr todas las pruebas
 
@@ -496,6 +538,141 @@ docker run --rm --network host \
 
 ---
 
+---
+
+### Pruebas del DNS Interceptor (C++ / GoogleTest)
+
+El Interceptor tiene 17 pruebas unitarias que verifican la corrección binaria del parser y el builder a nivel de bytes.
+
+#### Correr las pruebas del Interceptor
+
+```bash
+cd P1
+docker build --target builder -t dns-interceptor:test ./dns-interceptor
+docker run --rm dns-interceptor:test sh -c \
+  "cmake --build build --target dns_tests -j\$(nproc) 2>/dev/null && ./build/tests/dns_tests"
+```
+
+**Salida esperada:**
+
+```
+[==========] Running 17 tests from 3 test suites.
+[----------] 7 tests from DNSParser
+[ RUN      ] DNSParser.ExtractsDomainSingleTestLocal       [OK]
+[ RUN      ] DNSParser.ExtractsQTypeA                      [OK]
+[ RUN      ] DNSParser.ExtractsQClassIN                    [OK]
+[ RUN      ] DNSParser.RawEndPointsPastQuestionSection     [OK]
+[ RUN      ] DNSParser.ExtractsDomainGeoTestLocal          [OK]
+[ RUN      ] DNSParser.ReturnsEmptyDomainOnTruncatedBuffer [OK]
+[ RUN      ] DNSParser.ReturnsEmptyDomainOnNullBuffer      [OK]
+[----------] 9 tests from DNSBuilderTest
+[ RUN      ] DNSBuilderTest.ResponseIsNotEmpty             [OK]
+[ RUN      ] DNSBuilderTest.PreservesQueryID               [OK]
+[ RUN      ] DNSBuilderTest.QRBitIsSetToResponse           [OK]
+[ RUN      ] DNSBuilderTest.OpcodeIsStillZero              [OK]
+[ RUN      ] DNSBuilderTest.RABitIsSet                     [OK]
+[ RUN      ] DNSBuilderTest.ANCountIsOne                   [OK]
+[ RUN      ] DNSBuilderTest.RDATAContainsCorrectIP         [OK]
+[ RUN      ] DNSBuilderTest.AnswerPointerIsCompressed      [OK]
+[ RUN      ] DNSBuilderTest.RDLengthIsFour                 [OK]
+[  PASSED  ] 17 tests.
+```
+
+#### Detalle de pruebas del parser (DNSParser)
+
+| Prueba | Qué verifica |
+|---|---|
+| `ExtractsDomainSingleTestLocal` | Parser extrae `single.test.local` de bytes hardcodeados |
+| `ExtractsQTypeA` | Campo `qtype` es 1 (A record) |
+| `ExtractsQClassIN` | Campo `qclass` es 1 (IN) |
+| `RawEndPointsPastQuestionSection` | `raw_end` apunta al byte 35, justo después de la question section |
+| `ExtractsDomainGeoTestLocal` | Funciona con labels de diferente longitud |
+| `ReturnsEmptyDomainOnTruncatedBuffer` | Buffer de 4 bytes retorna `{}` sin crash |
+| `ReturnsEmptyDomainOnNullBuffer` | Puntero nulo retorna `{}` sin crash |
+
+#### Detalle de pruebas del builder (DNSBuilderTest)
+
+| Prueba | Qué verifica |
+|---|---|
+| `ResponseIsNotEmpty` | La respuesta tiene bytes |
+| `PreservesQueryID` | Bytes [0-1] son `0xAB 0xCD` del query original |
+| `QRBitIsSetToResponse` | Bit 7 del byte 2 es 1 (QR=response) |
+| `OpcodeIsStillZero` | Bits 3-6 del byte 2 son 0 (OPCODE=QUERY) |
+| `RABitIsSet` | Bit 7 del byte 3 es 1 (RA=available) |
+| `ANCountIsOne` | Bytes [6-7] valen 1 en big-endian |
+| `AnswerPointerIsCompressed` | Primeros 2 bytes del Answer RR son `0xC0 0x0C` |
+| `RDLengthIsFour` | Campo RDLENGTH es 4 bytes (IPv4) |
+| `RDATAContainsCorrectIP` | Bytes finales son `10, 0, 0, 1` |
+
+---
+
+### Pruebas de integración end-to-end
+
+Estas pruebas verifican el pipeline completo con tráfico DNS real.
+
+#### Requisito previo
+
+```bash
+docker compose up --build dns-api dns-interceptor
+```
+
+#### Todos los tipos de registro
+
+```bash
+# single — siempre la misma IP
+nslookup single.test.local 127.0.0.1
+# Esperado: Address: 10.0.0.1
+
+# multi — round-robin cíclico
+nslookup multi.test.local 127.0.0.1   # 10.0.0.2
+nslookup multi.test.local 127.0.0.1   # 10.0.0.3
+nslookup multi.test.local 127.0.0.1   # 10.0.0.4
+
+# weight — distribución probabilística 70/30
+nslookup weight.test.local 127.0.0.1
+# Esperado: 10.0.0.5 (~70% de las veces) o 10.0.0.6 (~30%)
+
+# geo — IP del país del cliente (requiere CIDR en ip_to_country)
+nslookup geo.test.local 127.0.0.1
+# Esperado: 10.0.0.7 si el cliente cae en CIDR de CR
+
+# round-trip — primera IP healthy
+nslookup roundtrip.test.local 127.0.0.1
+# Esperado: 10.0.0.9
+
+# dominio externo — forward a 8.8.8.8
+nslookup google.com 127.0.0.1
+# Esperado: IP real de Google
+```
+
+#### Prueba de concurrencia
+
+```bash
+for i in $(seq 1 20); do nslookup multi.test.local 127.0.0.1 & done; wait
+```
+
+Verifica que el interceptor maneja 20 queries en paralelo sin race conditions. Las IPs deben estar distribuidas equitativamente entre `10.0.0.2`, `10.0.0.3` y `10.0.0.4`.
+
+#### Verificar los logs del interceptor
+
+```bash
+docker compose logs dns-interceptor
+```
+
+Formato de logs esperado:
+
+```
+[query] 172.18.0.1 dominio=single.test.local
+[local] single.test.local → 10.0.0.1 (tipo=single)
+[query] 172.18.0.1 dominio=geo.test.local
+[geo]   cliente 172.18.0.1 → país=CR
+[local] geo.test.local → 10.0.0.7 (tipo=geo)
+[query] 172.18.0.1 dominio=google.com
+[fwd]   google.com → 8.8.8.8
+```
+
+---
+
 ### Prueba manual con curl — flujo completo
 
 Esta prueba verifica el flujo completo de creación, consulta y eliminación de un registro DNS via los endpoints HTTP.
@@ -552,6 +729,14 @@ curl "http://localhost:8080/api/exists?domain=prueba.manual.local"
 
 12. **El flag `*bool` en el campo `Healthy` del POST /api/ip_health es intencional.** Si se usara `bool`, Gin no podría distinguir entre un campo ausente y un campo con valor `false`. El puntero permite que `binding:"required"` funcione correctamente.
 
+13. **El Interceptor requiere `libstdc++` en la imagen runtime de Docker.** Alpine no lo incluye por defecto. Omitirlo causa errores de "symbol not found" al iniciar el contenedor a pesar de que la compilación haya sido exitosa.
+
+14. **Deshabilitar `systemd-resolved` antes de correr el Interceptor fuera de Docker en Linux.** En Ubuntu/Debian, este servicio ocupa el puerto 53 por defecto: `sudo systemctl disable systemd-resolved && sudo systemctl stop systemd-resolved`.
+
+15. **El tipo `geo` requiere datos en la colección `ip_to_country` para funcionar.** Sin CIDRs registrados, el lookup retorna país vacío y el Interceptor hace forward. Usar el script `firebase/seed.py` para cargar datos iniciales.
+
+16. **`stdout` en el contenedor Docker debe estar sin buffering para ver los logs en tiempo real.** El Interceptor llama `setvbuf(stdout, nullptr, _IONBF, 0)` al inicio exactamente por esto.
+
 ---
 
 ## 10. Conclusiones
@@ -579,3 +764,11 @@ curl "http://localhost:8080/api/exists?domain=prueba.manual.local"
 11. **La arquitectura del proyecto demuestra cómo DNS puede funcionar sobre infraestructura moderna.** Los registros tipo `geo` y `round-trip` son análogos a las funcionalidades que servicios como AWS Route 53 o Cloudflare ofrecen en producción — distribución geográfica y routing por latencia.
 
 12. **El script `seed.py` es esencial para el desarrollo.** Sin datos iniciales en Firebase, la mayoría de los tests de integración fallarían o serían inconclusos. Tener un script de seed reproducible garantiza que el estado inicial sea consistente en cualquier entorno.
+
+13. **C++ con sockets POSIX permite implementar el servidor UDP con control total sobre el protocolo.** No hay capas de abstracción entre el binario DNS y el socket, lo que facilita verificar la corrección de los paquetes a nivel de bytes.
+
+14. **El parsing manual de JSON en el Interceptor evita dependencias externas.** Como el formato de respuesta del DNS API es predecible (`{"type":"...","ip":"...","ips":[...]}`), se puede extraer la información con búsquedas de string sin necesidad de una librería JSON. Esto mantiene el build simple y el binario pequeño.
+
+15. **Las pruebas unitarias del Interceptor usan bytes hardcodeados de paquetes DNS reales.** Esto garantiza que el parser funciona contra el formato exacto que `nslookup` y `dig` generan, no contra una representación simplificada. El builder se verifica con un decodificador Python independiente que confirma la validez RFC 1035 de los bytes generados.
+
+16. **La separación entre `dns_lib` (librería) y `dns_interceptor` (binario) en CMake permite que los tests linkeen directamente contra el código sin recompilar.** GoogleTest se descarga automáticamente con `FetchContent` en el build de Docker, sin requerir instalación previa en el sistema.

@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(CURL REQUIRED)
+find_package(Threads REQUIRED)
 
 # Library with all logic (linked by both main binary and tests)
 add_library(dns_lib
@@ -19,7 +20,7 @@ target_compile_options(dns_lib PRIVATE -Wall -Wextra)
 
 # Main binary
 add_executable(dns_interceptor src/main.cpp)
-target_link_libraries(dns_interceptor PRIVATE dns_lib)
+target_link_libraries(dns_interceptor PRIVATE dns_lib Threads::Threads)
 
 # Tests
 enable_testing()
