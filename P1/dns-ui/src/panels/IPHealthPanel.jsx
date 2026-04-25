@@ -44,7 +44,7 @@ const IPHealthPanel = ({ toast }) => {
 
       {result && (
         <div className={`health-card ${isHealthy ? "ok" : "bad"}`}>
-          {/* Estado general */}
+
           <div className="health-status-row">
             <div className={`health-dot ${isHealthy ? "ok" : "bad"}`} />
             <span className={`health-status-label ${isHealthy ? "ok" : "bad"}`}>
@@ -53,7 +53,7 @@ const IPHealthPanel = ({ toast }) => {
             <span className="health-ip">{ip}</span>
           </div>
 
-          {/* Votos por checker */}
+
           {result.votes && Object.keys(result.votes).length > 0 && (
             <div>
               <p className="health-votes-title">Votos por Checker</p>
@@ -69,7 +69,6 @@ const IPHealthPanel = ({ toast }) => {
             </div>
           )}
 
-          {/* Timestamp */}
           {result.last_checked && (
             <p className="health-timestamp">
               Último check: {new Date(result.last_checked).toLocaleString()}
