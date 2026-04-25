@@ -1,0 +1,598 @@
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;600&display=swap');
+
+/* ── Reset ─────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
+body {
+  background: #080810;
+  color: #d0d0d8;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* ── Scrollbar ──────────────────────────────────────────────────────────── */
+::-webkit-scrollbar       { width: 6px; }
+::-webkit-scrollbar-track { background: #0e0e14; }
+::-webkit-scrollbar-thumb { background: #2a2a3a; border-radius: 3px; }
+
+/* ── Select dropdown background ─────────────────────────────────────────── */
+select option { background: #0e0e14; }
+
+/* ── Animations ─────────────────────────────────────────────────────────── */
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(12px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.97) translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+.app-wrapper {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+.sidebar {
+  width: 220px;
+  background: #0b0b14;
+  border-right: 1px solid #18181f;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.sidebar-logo {
+  padding: 16px 20px 14px;
+  border-bottom: 1px solid #18181f;
+}
+
+.sidebar-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sidebar-logo-box {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, #1e3a5f, #0d1f35);
+  border: 1px solid #2d5a8e;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-logo-dns {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  color: #f0f0f0;
+  line-height: 1;
+}
+
+.sidebar-logo-sub {
+  font-family: 'Syne', sans-serif;
+  font-weight: 600;
+  font-size: 10px;
+  color: #4a6fa5;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.sidebar-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sidebar-status-dot.ok      { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.sidebar-status-dot.error   { background: #ef4444; }
+.sidebar-status-dot.checking{ background: #888; }
+
+.sidebar-status-text {
+  font-family: monospace;
+  font-size: 11px;
+}
+.sidebar-status-text.ok      { color: #5dde9a; }
+.sidebar-status-text.error   { color: #f07070; }
+.sidebar-status-text.checking{ color: #666; }
+
+.sidebar-nav {
+  flex: 1;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  background: transparent;
+  color: #555;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.sidebar-nav-btn:hover      { color: #aaa; }
+.sidebar-nav-btn.active     { background: #16162a; border-color: #22223a; color: #90c8ff; font-weight: 600; }
+
+.sidebar-footer {
+  padding: 16px 20px;
+  border-top: 1px solid #18181f;
+  font-family: monospace;
+  font-size: 10px;
+  color: #333;
+  line-height: 1.6;
+}
+
+/* ── Main content ────────────────────────────────────────────────────────── */
+.main-content {
+  flex: 1;
+  padding: 32px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.page-header {
+  margin-bottom: 32px;
+}
+
+.page-title {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 28px;
+  color: #f0f0f0;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+
+.page-title-bar {
+  height: 2px;
+  width: 40px;
+  background: linear-gradient(90deg, #2d5a8e, transparent);
+  border-radius: 2px;
+}
+
+/* ── Toolbar ─────────────────────────────────────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.toolbar-right {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Empty / loading states ─────────────────────────────────────────────── */
+.state-empty {
+  text-align: center;
+  padding: 60px;
+  color: #444;
+  font-family: monospace;
+  font-size: 13px;
+}
+
+/* ── Record row ──────────────────────────────────────────────────────────── */
+.record-row {
+  background: #13131a;
+  border: 1px solid #1e1e26;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.record-row-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+
+.record-row-domain {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  color: #d0d0d0;
+  font-weight: 600;
+}
+
+.record-row-preview {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  color: #444;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-row-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.record-row-detail {
+  border-top: 1px solid #1e1e26;
+  padding: 12px 16px;
+  background: #0e0e14;
+}
+
+.record-row-detail pre {
+  margin: 0;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  color: #7a9ec0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ── Table ───────────────────────────────────────────────────────────────── */
+.data-table-wrap {
+  background: #13131a;
+  border: 1px solid #1e1e26;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th {
+  padding: 10px 14px;
+  text-align: left;
+  font-family: monospace;
+  font-size: 11px;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  border-bottom: 1px solid #1e1e26;
+}
+
+.data-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #16161e;
+}
+
+.data-table tr:hover td { background: #16161e; }
+
+.td-cidr  { font-family: monospace; font-size: 13px; color: #90c8ff; }
+.td-mono  { font-family: monospace; font-size: 12px; color: #666; }
+.td-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* ── Form ────────────────────────────────────────────────────────────────── */
+.field {
+  margin-bottom: 16px;
+}
+
+.field-label {
+  display: block;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+
+.field-hint {
+  margin: 4px 0 0;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #555;
+}
+
+.input {
+  width: 100%;
+  background: #16161a;
+  border: 1px solid #2a2a2e;
+  border-radius: 6px;
+  color: #e8e8e8;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  padding: 9px 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.input:focus { border-color: #4a6fa5; }
+
+.form-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #1e1e22;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* ── Geo / weight sub-editors ────────────────────────────────────────────── */
+.sub-editor-block {
+  background: #13131a;
+  border: 1px solid #1e1e26;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.weight-header {
+  display: grid;
+  grid-template-columns: 1fr 80px 32px;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.weight-header span {
+  font-family: monospace;
+  font-size: 11px;
+  color: #555;
+}
+
+/* ── Modal ───────────────────────────────────────────────────────────────── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.modal-box {
+  background: #0e0e10;
+  border: 1px solid #2a2a2e;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow: auto;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
+  animation: modalIn 0.2s ease;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid #1e1e22;
+}
+
+.modal-title {
+  margin: 0;
+  font-family: 'Syne', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f0f0;
+}
+
+.modal-body {
+  padding: 24px;
+}
+
+/* ── Toast ───────────────────────────────────────────────────────────────── */
+.toast-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+  min-width: 280px;
+  max-width: 400px;
+  animation: slideIn 0.2s ease;
+}
+.toast.success { background: #0f2d1a; border: 1px solid #22c55e; color: #22c55e; }
+.toast.error   { background: #2d1a1a; border: 1px solid #e05555; color: #e05555; }
+
+.toast-msg  { flex: 1; }
+.toast-close { background: none; border: none; cursor: pointer; color: inherit; padding: 0; }
+
+/* ── TypeBadge ───────────────────────────────────────────────────────────── */
+.type-badge {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 9px 16px;
+  transition: filter 0.15s;
+  border: 1px solid;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.2); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.small { font-size: 11px; padding: 5px 10px; }
+
+.btn-primary { background: #1e3a5f; border-color: #2d5a8e; color: #90c8ff; }
+.btn-danger  { background: #3d1515; border-color: #6b2020; color: #ff7070; }
+.btn-ghost   { background: transparent; border-color: #2a2a2e; color: #888; }
+.btn-success { background: #0f2d1f; border-color: #1e6b4a; color: #5dde9a; }
+
+/* ── IP Health panel ─────────────────────────────────────────────────────── */
+.health-card {
+  border-radius: 8px;
+  padding: 20px;
+}
+.health-card.ok  { background: #13131a; border: 1px solid #1e6b4a; }
+.health-card.bad { background: #13131a; border: 1px solid #6b2020; }
+
+.health-status-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.health-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.health-dot.ok  { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.health-dot.bad { background: #ef4444; }
+
+.health-status-label {
+  font-family: 'Syne', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+.health-status-label.ok  { color: #5dde9a; }
+.health-status-label.bad { color: #f07070; }
+
+.health-ip {
+  font-family: monospace;
+  font-size: 13px;
+  color: #666;
+  margin-left: auto;
+}
+
+.health-votes-title {
+  margin: 0 0 8px;
+  font-family: monospace;
+  font-size: 11px;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.health-vote-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #1a1a22;
+}
+
+.health-vote-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.health-vote-dot.ok  { background: #22c55e; }
+.health-vote-dot.bad { background: #ef4444; }
+
+.health-checker-name { font-family: monospace; font-size: 12px; color: #aaa; flex: 1; }
+.health-latency      { font-family: monospace; font-size: 12px; color: #666; }
+.health-timestamp    { margin: 12px 0 0; font-family: monospace; font-size: 11px; color: #444; }
+
+/* ── Geo lookup box ──────────────────────────────────────────────────────── */
+.lookup-box {
+  background: #13131a;
+  border: 1px solid #1e1e26;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.lookup-box-label {
+  font-family: monospace;
+  font-size: 11px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 0 10px;
+}
+
+.lookup-box-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lookup-result {
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 37px;
+}
+.lookup-result.found   { color: #30f0d0; }
+.lookup-result.missing { color: #666; }
+
+/* ── Country badge in table ──────────────────────────────────────────────── */
+.country-badge {
+  background: #0d1f35;
+  border: 1px solid #1e3a5f;
+  color: #60b3f0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: monospace;
+}
+
+/* ── Hint text inside geo sub-editor ────────────────────────────────────── */
+.country-hint {
+  color: #555;
+  line-height: 37px;
+  font-family: monospace;
+  font-size: 12px;
+}
