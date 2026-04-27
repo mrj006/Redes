@@ -1,0 +1,4 @@
+apiVersion: v2
+name: dns-ui
+description: DNS UI frontend implemented in React.
+version: 0.1.0

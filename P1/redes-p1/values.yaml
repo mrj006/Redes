@@ -1,0 +1,67 @@
+base:
+  namespaces:
+    - name: dns-p1
+
+dns-api:
+  nameOverride: dns-api
+  namespace: dns-p1
+  replicaCount: 1
+  image:
+    repository: dns-api:latest
+    pullPolicy: Never
+  service:
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+    type: ClusterIP
+  env:
+    FIREBASE_PROJECT_ID: ""
+    FIREBASE_API_KEY: ""
+    UPSTREAM_DNS: "8.8.8.8"
+    PORT: "8080"
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 8
+    periodSeconds: 5
+
+dns-interceptor:
+  nameOverride: dns-interceptor
+  namespace: dns-p1
+  replicaCount: 1
+  image:
+    repository: dns-interceptor:latest
+    pullPolicy: Never
+  env:
+    DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
+    INTERCEPTOR_PORT: "53"
+
+health-checker:
+  enabled: false
+  nameOverride: health-checker
+  namespace: dns-p1
+  replicaCount: 1
+  image:
+    repository: health-checker:latest
+    pullPolicy: Never
+
+dns-ui:
+  enabled: false
+  nameOverride: dns-ui
+  namespace: dns-p1
+  replicaCount: 1
+  image:
+    repository: dns-ui:latest
+    pullPolicy: Never
+  service:
+    port: 3000
+    targetPort: 3000
+    protocol: TCP
+    type: NodePort

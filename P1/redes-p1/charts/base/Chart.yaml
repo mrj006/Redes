@@ -1,0 +1,4 @@
+apiVersion: v2
+name: base
+description: Base resources for P1 (namespaces).
+version: 0.1.0

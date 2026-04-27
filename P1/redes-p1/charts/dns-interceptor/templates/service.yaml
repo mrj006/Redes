@@ -1,0 +1,17 @@
+{{- if $.Values.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  selector:
+    app: {{ $.Values.nameOverride | default $.Release.Name }}
+  ports:
+    - name: dns-udp
+      protocol: {{ $.Values.service.protocol }}
+      port: {{ $.Values.service.port }}
+      targetPort: {{ $.Values.service.targetPort }}
+      nodePort: {{ $.Values.service.nodePort }}
+  type: {{ $.Values.service.type }}
+{{- end }}

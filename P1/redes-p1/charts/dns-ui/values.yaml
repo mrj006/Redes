@@ -1,0 +1,17 @@
+enabled: false
+namespace: dns-p1
+nameOverride: ""
+replicaCount: 1
+
+image:
+  repository: dns-ui:latest
+  pullPolicy: Never
+
+service:
+  protocol: TCP
+  port: 3000
+  targetPort: 3000
+  type: NodePort
+
+env:
+  REACT_APP_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"

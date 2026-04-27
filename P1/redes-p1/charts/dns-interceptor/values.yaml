@@ -1,0 +1,23 @@
+namespace: dns-p1
+nameOverride: ""
+replicaCount: 1
+
+image:
+  repository: dns-interceptor:latest
+  pullPolicy: Never
+
+# hostNetwork: true en producción (cloud VM) para bindear puerto 53 del nodo.
+# Deshabilitar en local (Docker Desktop) y usar service.enabled=true con NodePort.
+hostNetwork: true
+
+service:
+  enabled: false
+  protocol: UDP
+  port: 53
+  targetPort: 53
+  nodePort: 30053
+  type: NodePort
+
+env:
+  DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
+  INTERCEPTOR_PORT: "53"

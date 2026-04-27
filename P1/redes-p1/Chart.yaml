@@ -1,0 +1,18 @@
+apiVersion: v2
+name: redes-p1
+version: 0.1.0
+description: Helm chart for P1 of Redes - DNS System
+type: application
+dependencies:
+  - name: base
+    version: 0.1.0
+  - name: dns-api
+    version: 0.1.0
+  - name: dns-interceptor
+    version: 0.1.0
+  - name: health-checker
+    version: 0.1.0
+    condition: health-checker.enabled
+  - name: dns-ui
+    version: 0.1.0
+    condition: dns-ui.enabled

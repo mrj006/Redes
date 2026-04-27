@@ -1,0 +1,4 @@
+apiVersion: v2
+name: dns-api
+description: DNS API REST service implemented in Go.
+version: 0.1.0
