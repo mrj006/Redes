@@ -9,6 +9,7 @@
 3. [Requisitos para correr el proyecto](#3-requisitos-para-correr-el-proyecto)
 4. [Nota sobre Docker Compose](#4-nota-sobre-docker-compose)
 5. [Kubernetes con Helm (método oficial de entrega)](#5-kubernetes-con-helm-método-oficial-de-entrega)
+   - [5.9 Demo avanzada — resolv.conf](#59-demo-avanzada--usar-el-interceptor-como-dns-del-sistema-resolvconf)
 6. [Poblar Firebase con datos de prueba](#6-poblar-firebase-con-datos-de-prueba)
 7. [Probar cada tipo de registro DNS](#7-probar-cada-tipo-de-registro-dns)
 8. [Integrar tu componente al sistema](#8-integrar-tu-componente-al-sistema)
@@ -342,6 +343,102 @@ kubectl rollout restart deployment/dns-api -n dns-p1
 kind delete cluster --name redes-p1
 kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
 ```
+
+---
+
+## 5.9 Demo avanzada — usar el interceptor como DNS del sistema (resolv.conf)
+
+Con el setup de kind y NodePort 30053 podés probar con `nslookup -port=30053`. Si querés ir un paso más allá y que **todo el sistema operativo** use tu interceptor (navegador, curl, ping, todo), necesitás que el interceptor escuche en el puerto 53 estándar. Esto se hace con Docker Compose, no con kind.
+
+### ¿Por qué no con kind?
+
+`resolv.conf` no soporta puertos custom — siempre apunta al 53. Con kind usamos el NodePort 30053 porque el puerto 53 de tu máquina está ocupado por `systemd-resolved` (el DNS del sistema operativo de Ubuntu/WSL2). Docker Compose puede tomar ese puerto si primero liberás `systemd-resolved`.
+
+### Pasos
+
+**1. Parar systemd-resolved (libera el puerto 53):**
+
+```bash
+sudo systemctl stop systemd-resolved
+```
+
+Esto desactiva temporalmente el DNS del sistema operativo. No te preocupés — lo reactivás al terminar.
+
+**2. Crear el archivo `.env` en `P1/` si no existe:**
+
+```bash
+FIREBASE_PROJECT_ID=dns-p1-redes
+FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8
+DNS_API_URL=http://dns-api:8080
+UPSTREAM_DNS=8.8.8.8
+DNS_API_PORT=8080
+INTERCEPTOR_PORT=53
+```
+
+**3. Levantar con Docker Compose:**
+
+```bash
+cd P1
+docker compose up --build dns-api dns-interceptor
+```
+
+**Salida esperada:**
+```
+dns-api        | [GIN-debug] Listening on :8080
+dns-interceptor | [interceptor] escuchando UDP en 0.0.0.0:53
+```
+
+**4. Verificar que responde en el puerto 53 estándar:**
+
+```bash
+# Sin -port, porque ahora sí está en el 53
+nslookup single.test.local 127.0.0.1
+# Address: 10.0.0.1
+
+nslookup github.com 127.0.0.1
+# Address: 140.82.114.3
+```
+
+**5. Apuntar resolv.conf al interceptor:**
+
+```bash
+# Hacer backup primero
+sudo cp /etc/resolv.conf /etc/resolv.conf.backup
+
+# Apuntar al interceptor local
+echo "nameserver 127.0.0.1" | sudo tee /etc/resolv.conf
+```
+
+Ahora todo el sistema usa tu interceptor:
+
+```bash
+curl https://github.com          # resuelve via tu interceptor → forward a 8.8.8.8
+curl http://single.test.local    # resuelve via Firebase → 10.0.0.1
+ping multi.test.local            # round-robin entre IPs
+```
+
+**6. Restaurar el sistema al terminar:**
+
+```bash
+# Restaurar resolv.conf
+sudo cp /etc/resolv.conf.backup /etc/resolv.conf
+
+# Apagar Docker Compose
+docker compose down
+
+# Reactivar el DNS del sistema operativo
+sudo systemctl start systemd-resolved
+```
+
+### Diferencias entre los dos modos
+
+| | kind + NodePort | Docker Compose + resolv.conf |
+|---|---|---|
+| Puerto del interceptor | 30053 (NodePort) | 53 (estándar) |
+| Comando de prueba | `nslookup -port=30053 domain 127.0.0.1` | `nslookup domain 127.0.0.1` |
+| resolv.conf funciona | No | Sí |
+| Requiere parar systemd-resolved | No | Sí |
+| Método de entrega oficial | Sí (Helm automatizado) | No (solo para esta demo) |
 
 ---
 
