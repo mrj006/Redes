@@ -188,6 +188,8 @@ sudo systemctl stop systemd-resolved
 
 Esto desactiva temporalmente el DNS del sistema operativo. Al terminar la sesión de trabajo se reactiva (ver sección 5.8).
 
+> **WSL2 con Docker Desktop:** Docker Desktop mantiene su propio resolver en `10.255.255.254:53` incluso después de detener `systemd-resolved`. Si al crear el cluster obtenés `Bind for 0.0.0.0:53 failed: port is already allocated`, usá la solución documentada en la **sección 5.9 Alternativa A** (kind + iptables).
+
 #### Crear el cluster
 
 ```bash
