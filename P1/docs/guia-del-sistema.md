@@ -159,7 +159,9 @@ docker compose down                        # apagar todo
 
 Esta es la forma en que el profesor va a evaluar el proyecto. Usamos **kind** para crear el cluster, igual que en el P0.
 
-### 5.0 Requisito previo: instalar kind (una sola vez)
+### 5.0 Requisitos previos (una sola vez)
+
+#### kind
 
 ```bash
 curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
@@ -167,6 +169,51 @@ chmod +x ./kind
 sudo mv ./kind /usr/local/bin/kind
 kind version
 # kind v0.27.0
+```
+
+#### kubectl
+
+```bash
+sudo snap install kubectl --classic
+echo 'export PATH=$PATH:/snap/bin' >> ~/.bashrc && source ~/.bashrc
+kubectl version --client
+```
+
+#### Docker Engine (si usás WSL2)
+
+Docker Desktop en WSL2 causa conflictos con el puerto 53 que no se pueden resolver mediante configuración. La solución es usar Docker Engine nativo en WSL2:
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker $USER
+sudo service docker start
+```
+
+> Desinstalar Docker Desktop desde Windows antes de instalar Docker Engine.
+
+#### Fix de DNS tunneling en WSL2 (una sola vez por máquina)
+
+WSL2 versión 2.x activa por defecto un DNS tunnel interno en `10.255.255.254:53` que bloquea el puerto 53. Hay que desactivarlo:
+
+```bash
+echo -e "[wsl2]\ndnsTunneling=false" | tee /mnt/c/Users/$(whoami)/.wslconfig
+```
+
+Luego desde PowerShell en Windows:
+
+```powershell
+wsl --shutdown
+```
+
+Volver a abrir la terminal WSL2. Verificar que `10.255.255.254:53` ya no aparece:
+
+```bash
+sudo ss -tulpn | grep ':53'
 ```
 
 ### 5.1 Crear el cluster de kind
@@ -188,7 +235,7 @@ sudo systemctl stop systemd-resolved
 
 Esto desactiva temporalmente el DNS del sistema operativo. Al terminar la sesión de trabajo se reactiva (ver sección 5.8).
 
-> **WSL2 con Docker Desktop:** Docker Desktop mantiene su propio resolver en `10.255.255.254:53` incluso después de detener `systemd-resolved`. Si al crear el cluster obtenés `Bind for 0.0.0.0:53 failed: port is already allocated`, usá la solución documentada en la **sección 5.9 Alternativa A** (kind + iptables).
+> **WSL2:** Si obtenés `Bind for 0.0.0.0:53 failed: port is already allocated`, verificá que completaste el fix de DNS tunneling de la sección 5.0 (`dnsTunneling=false` en `.wslconfig` + `wsl --shutdown`). Ese paso es obligatorio en WSL2 antes de crear el cluster.
 
 #### Crear el cluster
 
@@ -268,8 +315,8 @@ kind load docker-image dns-ui:latest --name redes-p1
 
 > **Importante:** Copiar el comando completo en una sola línea. Si se parte en dos líneas al pegar, el terminal lo interpretará como dos comandos separados y fallará.
 
-```
-helm install redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
+```bash
+helm install redes-p1 redes-p1/ --namespace dns-p1 --create-namespace --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
 ```
 
 **¿Qué hace `helm install`?**
@@ -345,15 +392,44 @@ curl "http://localhost:30080/api/exists?domain=single.test.local"
 # {"exists":true}
 ```
 
-También podés apuntar `resolv.conf` al interceptor para que **todo el sistema operativo** use tu DNS:
+### 5.6.1 Validación avanzada: apuntar resolv.conf al interceptor
+
+Esta es la validación que el profesor recomienda en el enunciado. Consiste en hacer que **todo el sistema operativo** use el interceptor como DNS, no solo `nslookup`.
+
+**Paso 1 — Hacer backup y apuntar al interceptor:**
 
 ```bash
 sudo cp /etc/resolv.conf /etc/resolv.conf.backup
 echo "nameserver 127.0.0.1" | sudo tee /etc/resolv.conf
+```
 
-# Ahora cualquier herramienta del sistema usa tu interceptor
-curl https://github.com
-ping single.test.local
+**Paso 2 — Verificar que el sistema resuelve a través del interceptor:**
+
+```bash
+curl -I https://github.com
+```
+
+Debe responder `HTTP/2 200`. Esto confirma que la resolución DNS del sistema operativo funciona a través del interceptor.
+
+**Paso 3 — Confirmar en los logs del interceptor que el tráfico pasó por él:**
+
+```bash
+kubectl logs -n dns-p1 -l app=dns-interceptor --since=1m
+```
+
+Buscar líneas como:
+
+```
+[query] 10.244.0.1 dominio=api.github.com
+[fwd]   api.github.com → 8.8.8.8
+```
+
+Esto confirma que la consulta DNS de `github.com` entró al interceptor y fue forwardeada a 8.8.8.8. El sistema entero está usando nuestro DNS.
+
+**Paso 4 — Restaurar resolv.conf al terminar:**
+
+```bash
+sudo cp /etc/resolv.conf.backup /etc/resolv.conf
 ```
 
 ### 5.7 Actualizar el chart (cuando cambia el código)
@@ -391,26 +467,27 @@ kind create cluster --name redes-p1 --config redes-p1/kind-cluster-demo.yaml
 
 ---
 
-## 5.9 Fallback: si no podés parar systemd-resolved (WSL2 con restricciones)
+## 5.9 Fallback: si el puerto 53 sigue ocupado después del fix de WSL2
 
-El flujo principal (secciones 5.1–5.8) requiere liberar el puerto 53 parando `systemd-resolved`. Si eso no es posible en tu entorno de desarrollo, hay dos alternativas:
+Si después de aplicar `dnsTunneling=false` y reiniciar WSL2 el puerto 53 sigue ocupado, la causa es `systemd-resolved` (visible en `127.0.0.53`). Se detiene con:
+
+```bash
+sudo systemctl stop systemd-resolved
+```
+
+Si aun así el cluster no puede bindear el puerto 53, usá `kind-cluster.yaml` como fallback de desarrollo:
 
 ### Alternativa A — kind con puerto 30053
 
-Usar `kind-cluster.yaml` en lugar de `kind-cluster-demo.yaml`. El interceptor queda accesible en el puerto 30053 en vez del 53:
-
 ```bash
-# No hace falta parar systemd-resolved
 kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
 
-# (seguir el resto del flujo igual: build, load, helm install)
-
-# Las pruebas usan -port=30053
+# Las pruebas requieren el flag -port
 nslookup -port=30053 single.test.local 127.0.0.1
 nslookup -port=30053 github.com 127.0.0.1
 ```
 
-Esta alternativa **no usa el puerto 53 estándar**, por lo que `resolv.conf` no funcionará. Es suficiente para desarrollo pero no para la demo oficial.
+Esta alternativa **no usa el puerto 53 estándar**. Es suficiente para desarrollo pero no para la demo oficial.
 
 ### Alternativa B — Docker Compose en el puerto 53
 
