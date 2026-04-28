@@ -20,6 +20,16 @@ type Client struct {
 	httpClient *http.Client
 }
 
+// HealthCheck defines how the Health Checker should probe the IPs of a record.
+type HealthCheck struct {
+	Type          string `json:"type"`                     // "tcp" or "http"
+	Interval      int    `json:"interval"`                 // seconds between probes
+	Timeout       int    `json:"timeout"`                  // seconds before probe times out
+	Retries       int    `json:"retries"`                  // failed attempts before marking unhealthy
+	Path          string `json:"path,omitempty"`           // HTTP only: path to probe (e.g. "/health")
+	ExpectedCodes []int  `json:"expected_codes,omitempty"` // HTTP only: accepted HTTP status codes
+}
+
 // DNSRecord represents a document from the dns_records collection.
 type DNSRecord struct {
 	Type        string       `json:"type"`
@@ -27,6 +37,7 @@ type DNSRecord struct {
 	IPs         []string     `json:"ips"`
 	WeightedIPs []WeightedIP `json:"weighted_ips"`
 	GeoIPs      []GeoIP      `json:"geo_ips"`
+	HealthCheck *HealthCheck `json:"health_check,omitempty"`
 }
 
 // WeightedIP is an IP with its associated weight.
@@ -442,6 +453,9 @@ func parseFirestoreDoc(raw map[string]interface{}) (*DNSRecord, error) {
 	if v, ok := fields["geo_ips"]; ok {
 		record.GeoIPs = parseGeoIPs(v)
 	}
+	if v, ok := fields["health_check"]; ok {
+		record.HealthCheck = parseHealthCheck(v)
+	}
 	return record, nil
 }
 
@@ -579,6 +593,72 @@ func parseGeoIPs(v interface{}) []GeoIP {
 	return result
 }
 
+func parseHealthCheck(v interface{}) *HealthCheck {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	mapVal, ok := m["mapValue"].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	innerFields, ok := mapVal["fields"].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	hc := &HealthCheck{}
+	if t, ok := innerFields["type"]; ok {
+		hc.Type = stringValue(t)
+	}
+	if iv, ok := innerFields["interval"]; ok {
+		hc.Interval = intValue(iv)
+	}
+	if tv, ok := innerFields["timeout"]; ok {
+		hc.Timeout = intValue(tv)
+	}
+	if rv, ok := innerFields["retries"]; ok {
+		hc.Retries = intValue(rv)
+	}
+	if pv, ok := innerFields["path"]; ok {
+		hc.Path = stringValue(pv)
+	}
+	if cv, ok := innerFields["expected_codes"]; ok {
+		hc.ExpectedCodes = arrayIntValues(cv)
+	}
+	return hc
+}
+
+func intValue(v interface{}) int {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return 0
+	}
+	s, _ := m["integerValue"].(string)
+	var result int
+	fmt.Sscanf(s, "%d", &result)
+	return result
+}
+
+func arrayIntValues(v interface{}) []int {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	arr, ok := m["arrayValue"].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	values, ok := arr["values"].([]interface{})
+	if !ok {
+		return nil
+	}
+	result := make([]int, 0, len(values))
+	for _, val := range values {
+		result = append(result, intValue(val))
+	}
+	return result
+}
+
 func parseBoolMap(v interface{}) map[string]bool {
 	result := map[string]bool{}
 	m, ok := v.(map[string]interface{})
@@ -670,6 +750,27 @@ func dnsRecordToFirestore(record *DNSRecord) map[string]interface{} {
 			}
 		}
 		fields["geo_ips"] = map[string]interface{}{"arrayValue": map[string]interface{}{"values": values}}
+	}
+	if record.HealthCheck != nil {
+		hcFields := map[string]interface{}{
+			"type":     map[string]interface{}{"stringValue": record.HealthCheck.Type},
+			"interval": map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Interval)},
+			"timeout":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Timeout)},
+			"retries":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Retries)},
+		}
+		if record.HealthCheck.Path != "" {
+			hcFields["path"] = map[string]interface{}{"stringValue": record.HealthCheck.Path}
+		}
+		if len(record.HealthCheck.ExpectedCodes) > 0 {
+			codeValues := make([]interface{}, len(record.HealthCheck.ExpectedCodes))
+			for i, code := range record.HealthCheck.ExpectedCodes {
+				codeValues[i] = map[string]interface{}{"integerValue": fmt.Sprintf("%d", code)}
+			}
+			hcFields["expected_codes"] = map[string]interface{}{"arrayValue": map[string]interface{}{"values": codeValues}}
+		}
+		fields["health_check"] = map[string]interface{}{
+			"mapValue": map[string]interface{}{"fields": hcFields},
+		}
 	}
 	return map[string]interface{}{"fields": fields}
 }

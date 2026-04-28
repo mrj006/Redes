@@ -365,7 +365,12 @@ curl -X POST http://localhost:30080/api/checkers \
 | PUT | `/api/ip_to_country/:cidr` | Actualiza una entrada (CIDR con `~` en vez de `/`) |
 | DELETE | `/api/ip_to_country/:cidr` | Elimina una entrada (CIDR con `~` en vez de `/`) |
 
-**Ejemplo — POST /api/records (tipo geo):**
+Todos los tipos de registro aceptan el campo opcional `health_check`, que define cómo el Health Checker debe probar las IPs. Tiene dos variantes:
+
+- **TCP:** `{"type":"tcp","interval":30,"timeout":5,"retries":3}`
+- **HTTP:** `{"type":"http","interval":30,"timeout":5,"retries":3,"path":"/health","expected_codes":[200,204]}`
+
+**Ejemplo — POST /api/records (tipo geo con health check HTTP):**
 ```bash
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
@@ -375,9 +380,18 @@ curl -X POST http://localhost:30080/api/records \
     "geo_ips": [
       {"country": "CR", "ips": ["10.0.1.1", "10.0.1.2"]},
       {"country": "US", "ips": ["10.0.2.1"]}
-    ]
+    ],
+    "health_check": {"type":"http","interval":30,"timeout":5,"retries":3,"path":"/health","expected_codes":[200]}
   }'
 # {"ok":true,"domain":"geo.test.local"}
+```
+
+**Ejemplo — POST /api/records (tipo single con health check TCP):**
+```bash
+curl -X POST http://localhost:30080/api/records \
+  -H "Content-Type: application/json" \
+  -d '{"domain":"srv.local","type":"single","ip":"10.1.0.1","health_check":{"type":"tcp","interval":30,"timeout":5,"retries":3}}'
+# {"ok":true,"domain":"srv.local"}
 ```
 
 **Nota sobre CIDR en URLs:** Gin no acepta `/` en parámetros de ruta. Por eso los CIDRs usan `~` como separador en la URL. Por ejemplo, para el CIDR `10.0.0.0/8` la URL es `10.0.0.0~8`.

@@ -42,6 +42,32 @@ func TestListRecordsHandler_ReturnsList(t *testing.T) {
 	}
 }
 
+func TestCreateRecordWithHealthCheck(t *testing.T) {
+	router := setupRecordsCRUDRouter(t)
+	domain := "hc-crud-test.test.local"
+
+	body := `{
+		"domain":"hc-crud-test.test.local",
+		"type":"single",
+		"ip":"10.88.1.1",
+		"health_check":{"type":"tcp","interval":30,"timeout":5,"retries":3}
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/api/records", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create: status esperado 201, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/records/"+domain, nil)
+	rr = httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("delete: status esperado 200, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
 func TestCreateUpdateDeleteRecord(t *testing.T) {
 	router := setupRecordsCRUDRouter(t)
 	domain := "crud-test.test.local"

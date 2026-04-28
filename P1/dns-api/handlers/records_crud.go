@@ -28,6 +28,7 @@ type dnsRecordRequest struct {
 	IPs         []string              `json:"ips"`
 	WeightedIPs []firebase.WeightedIP `json:"weighted_ips"`
 	GeoIPs      []firebase.GeoIP      `json:"geo_ips"`
+	HealthCheck *firebase.HealthCheck `json:"health_check"`
 }
 
 func NewCreateRecordHandler(projectID, apiKey string) gin.HandlerFunc {
@@ -48,6 +49,7 @@ func NewCreateRecordHandler(projectID, apiKey string) gin.HandlerFunc {
 			IPs:         req.IPs,
 			WeightedIPs: req.WeightedIPs,
 			GeoIPs:      req.GeoIPs,
+			HealthCheck: req.HealthCheck,
 		}
 		if err := client.UpsertDNSRecord(req.Domain, record); err != nil {
 			log.Printf("UpsertDNSRecord error for %s: %v", req.Domain, err)
@@ -73,6 +75,7 @@ func NewUpdateRecordHandler(projectID, apiKey string) gin.HandlerFunc {
 			IPs:         req.IPs,
 			WeightedIPs: req.WeightedIPs,
 			GeoIPs:      req.GeoIPs,
+			HealthCheck: req.HealthCheck,
 		}
 		if err := client.UpsertDNSRecord(domain, record); err != nil {
 			log.Printf("UpsertDNSRecord error for %s: %v", domain, err)

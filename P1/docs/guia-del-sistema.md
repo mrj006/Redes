@@ -667,32 +667,51 @@ curl "http://localhost:30080/api/records"
 
 #### Crear un registro
 
+Todos los tipos aceptan el campo opcional `health_check` que define cómo el Health Checker debe probar las IPs del registro. El campo tiene dos variantes:
+
+**TCP:** solo verifica que se puede establecer una conexión.
+```json
+"health_check": {"type":"tcp","interval":30,"timeout":5,"retries":3}
+```
+
+**HTTP:** verifica que el path responde con uno de los códigos esperados.
+```json
+"health_check": {"type":"http","interval":30,"timeout":5,"retries":3,"path":"/health","expected_codes":[200,204]}
+```
+
+Ejemplos completos:
+
 ```bash
-# single
+# single con health check HTTP
+curl -X POST http://localhost:30080/api/records \
+  -H "Content-Type: application/json" \
+  -d '{"domain":"mi-sitio.local","type":"single","ip":"10.1.0.1","health_check":{"type":"http","interval":30,"timeout":5,"retries":3,"path":"/health","expected_codes":[200]}}'
+# {"ok":true,"domain":"mi-sitio.local"}  — HTTP 201
+
+# single sin health check (campo omitido)
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"mi-sitio.local","type":"single","ip":"10.1.0.1"}'
-# {"ok":true,"domain":"mi-sitio.local"}  — HTTP 201
 
-# multi
+# multi con health check TCP
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
-  -d '{"domain":"multi.local","type":"multi","ips":["10.1.0.1","10.1.0.2","10.1.0.3"]}'
+  -d '{"domain":"multi.local","type":"multi","ips":["10.1.0.1","10.1.0.2","10.1.0.3"],"health_check":{"type":"tcp","interval":30,"timeout":5,"retries":3}}'
 
 # weight
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
-  -d '{"domain":"w.local","type":"weight","weighted_ips":[{"ip":"10.1.0.1","weight":70},{"ip":"10.1.0.2","weight":30}]}'
+  -d '{"domain":"w.local","type":"weight","weighted_ips":[{"ip":"10.1.0.1","weight":70},{"ip":"10.1.0.2","weight":30}],"health_check":{"type":"tcp","interval":60,"timeout":5,"retries":2}}'
 
 # geo
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
-  -d '{"domain":"geo.local","type":"geo","geo_ips":[{"country":"CR","ips":["10.1.0.1"]},{"country":"US","ips":["10.1.0.2"]}]}'
+  -d '{"domain":"geo.local","type":"geo","geo_ips":[{"country":"CR","ips":["10.1.0.1"]},{"country":"US","ips":["10.1.0.2"]}],"health_check":{"type":"http","interval":30,"timeout":5,"retries":3,"path":"/ping","expected_codes":[200]}}'
 
 # round-trip
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
-  -d '{"domain":"rt.local","type":"round-trip","ips":["10.1.0.1","10.1.0.2","10.1.0.3"]}'
+  -d '{"domain":"rt.local","type":"round-trip","ips":["10.1.0.1","10.1.0.2","10.1.0.3"],"health_check":{"type":"tcp","interval":15,"timeout":3,"retries":2}}'
 ```
 
 #### Actualizar un registro

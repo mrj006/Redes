@@ -131,6 +131,59 @@ func TestUpsertAndDeleteIPToCountry(t *testing.T) {
 	}
 }
 
+func TestUpsertDNSRecordWithHealthCheck(t *testing.T) {
+	projectID := testEnvOrSkip(t, "FIREBASE_PROJECT_ID")
+	apiKey := testEnvOrSkip(t, "FIREBASE_API_KEY")
+
+	client := firebase.NewClient(projectID, apiKey)
+	domain := "hc-test.test.local"
+	record := &firebase.DNSRecord{
+		Type: "single",
+		IP:   "10.77.0.1",
+		HealthCheck: &firebase.HealthCheck{
+			Type:          "http",
+			Interval:      30,
+			Timeout:       5,
+			Retries:       3,
+			Path:          "/health",
+			ExpectedCodes: []int{200, 204},
+		},
+	}
+
+	if err := client.UpsertDNSRecord(domain, record); err != nil {
+		t.Fatalf("UpsertDNSRecord error: %v", err)
+	}
+	retrieved, err := client.GetDNSRecord(domain)
+	if err != nil {
+		t.Fatalf("GetDNSRecord error: %v", err)
+	}
+	if retrieved.HealthCheck == nil {
+		t.Fatal("se esperaba health_check en el registro recuperado")
+	}
+	if retrieved.HealthCheck.Type != "http" {
+		t.Errorf("health_check.type esperado=http, got=%s", retrieved.HealthCheck.Type)
+	}
+	if retrieved.HealthCheck.Interval != 30 {
+		t.Errorf("health_check.interval esperado=30, got=%d", retrieved.HealthCheck.Interval)
+	}
+	if retrieved.HealthCheck.Timeout != 5 {
+		t.Errorf("health_check.timeout esperado=5, got=%d", retrieved.HealthCheck.Timeout)
+	}
+	if retrieved.HealthCheck.Retries != 3 {
+		t.Errorf("health_check.retries esperado=3, got=%d", retrieved.HealthCheck.Retries)
+	}
+	if retrieved.HealthCheck.Path != "/health" {
+		t.Errorf("health_check.path esperado=/health, got=%s", retrieved.HealthCheck.Path)
+	}
+	if len(retrieved.HealthCheck.ExpectedCodes) != 2 {
+		t.Errorf("health_check.expected_codes esperado len=2, got=%d", len(retrieved.HealthCheck.ExpectedCodes))
+	}
+
+	if err := client.DeleteDNSRecord(domain); err != nil {
+		t.Fatalf("DeleteDNSRecord error: %v", err)
+	}
+}
+
 func testEnvOrSkip(t *testing.T, key string) string {
 	t.Helper()
 	val := os.Getenv(key)
