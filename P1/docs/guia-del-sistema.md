@@ -1,7 +1,5 @@
 # Guía completa del sistema DNS — P1 Redes
 
-**Para todo el equipo: Raúl, compañero del Health Checker, compañero de la UI**
-
 ---
 
 ## Índice
@@ -9,8 +7,8 @@
 1. [¿Qué es este sistema y cómo funciona?](#1-qué-es-este-sistema-y-cómo-funciona)
 2. [Estructura del repositorio](#2-estructura-del-repositorio)
 3. [Requisitos para correr el proyecto](#3-requisitos-para-correr-el-proyecto)
-4. [Opción A — Docker Compose (desarrollo local)](#4-opción-a--docker-compose-desarrollo-local)
-5. [Opción B — Kubernetes con Helm (entrega final)](#5-opción-b--kubernetes-con-helm-entrega-final)
+4. [Nota sobre Docker Compose](#4-nota-sobre-docker-compose)
+5. [Kubernetes con Helm (método oficial de entrega)](#5-kubernetes-con-helm-método-oficial-de-entrega)
 6. [Poblar Firebase con datos de prueba](#6-poblar-firebase-con-datos-de-prueba)
 7. [Probar cada tipo de registro DNS](#7-probar-cada-tipo-de-registro-dns)
 8. [Integrar tu componente al sistema](#8-integrar-tu-componente-al-sistema)
@@ -26,8 +24,8 @@ Cuando escribís `google.com` en el navegador, tu computadora pregunta a un serv
 
 Este proyecto construye un DNS propio. En lugar de ir directo a 8.8.8.8, las consultas DNS pasan primero por nuestro sistema, que decide:
 
-- Si el dominio está en nuestra base de datos (Firebase) → respondemos nosotros con la IP que queremos dar.
-- Si el dominio no está → lo reenviamos a 8.8.8.8 y retornamos su respuesta.
+- Si el dominio está en nuestra base de datos (Firebase) → respondemos con la IP que el administrador configuró para ese dominio. Esa IP puede ser una sola, varias en rotación, o una distinta según el país del cliente — depende del tipo de registro configurado en la UI.
+- Si el dominio no está → lo reenviamos a **8.8.8.8**, que es el servidor DNS público de Google y conoce la IP real de cualquier dominio de internet. Tomamos su respuesta (por ejemplo: `github.com → 140.82.114.3`) y la retornamos al cliente como si nosotros la hubiéramos resuelto.
 
 ### Los cuatro componentes
 
@@ -43,12 +41,12 @@ Este proyecto construye un DNS propio. En lugar de ir directo a 8.8.8.8, las con
          └── si dominio no existe → reenvía a 8.8.8.8
 ```
 
-| Componente | Lenguaje | Puerto | Quién lo hace |
-|---|---|---|---|
-| DNS Interceptor | C++ | UDP/53 | Raúl |
-| DNS API | Go | HTTP/8080 | Raúl |
-| Health Checker | C | — | Compañero HC |
-| DNS UI | React | HTTP/3000 | Compañero UI |
+| Componente      | Lenguaje | Puerto    | 
+|-----------------|----------|-----------|
+| DNS Interceptor | C++      | UDP/53    | 
+| DNS API         | Go       | HTTP/8080 | 
+| Health Checker  | C        | —         | 
+| DNS UI          | React    | HTTP/3000 |
 
 ### ¿Qué hace cada uno?
 
@@ -62,13 +60,13 @@ Este proyecto construye un DNS propio. En lugar de ir directo a 8.8.8.8, las con
 
 ### Los cinco tipos de registro
 
-| Tipo | Comportamiento | Ejemplo |
-|---|---|---|
-| `single` | Una sola IP, siempre la misma | `single.test.local → 10.0.0.1` |
-| `multi` | Varias IPs, rotación round-robin | Primera vez: 10.0.0.2, segunda: 10.0.0.3, … |
-| `weight` | Varias IPs con peso | 70% de consultas → 10.0.0.5, 30% → 10.0.0.6 |
-| `geo` | IPs por país del cliente | Cliente en CR → 10.0.1.1, cliente en US → 10.0.1.2 |
-| `round-trip` | IP con menor latencia al cliente | El Health Checker más cercano eligió 10.0.0.3 |
+| Tipo         | Comportamiento                   | Ejemplo                                             |
+|--------------|----------------------------------|-----------------------------------------------------|
+| `single`     | Una sola IP, siempre la misma    | `single.test.local → 10.0.0.1`                      |
+| `multi`      | Varias IPs, rotación round-robin | Primera vez: 10.0.0.2, segunda: 10.0.0.3, …         |
+| `weight`     | Varias IPs con peso              | 70% de consultas → 10.0.0.5, 30% → 10.0.0.6         |
+| `geo`        | IPs por país del cliente         | Cliente en CR → 10.0.1.1, cliente en US → 10.0.1.2  |
+| `round-trip` | IP con menor latencia al cliente | El Health Checker más cercano eligió 10.0.0.3       |
 
 ---
 
@@ -138,112 +136,81 @@ Las credenciales de Firebase ya están en el archivo `.env`. No hay que crear ni
 
 ---
 
-## 4. Opción A — Docker Compose (desarrollo local)
+## 4. Nota sobre Docker Compose
 
-Esta es la forma más rápida de probar. Todos los servicios corren en tu máquina.
+El repositorio incluye un `docker-compose.yaml` como entregable requerido por el enunciado. Puede usarse para debuggear un componente individual en su máquina local durante el desarrollo.
 
-### 4.1 Levantar solo el DNS API
+**La revisión con el profesor y la entrega oficial se hacen con Kubernetes y Helm** (sección 5). No usar Docker Compose para presentar el proyecto.
 
-```bash
-docker compose up --build dns-api
-```
-
-**¿Qué hace este comando?**
-- `docker compose up` = levanta los servicios
-- `--build` = reconstruye la imagen Docker antes de arrancar (útil si cambiaste código)
-- `dns-api` = solo levanta ese servicio, no los otros
-
-**Logs esperados:**
-
-```
-dns-api  | [GIN-debug] GET    /health
-dns-api  | [GIN-debug] GET    /api/exists
-dns-api  | [GIN-debug] POST   /api/dns_resolver
-dns-api  | [GIN-debug] Listening and serving HTTP on :8080
-```
-
-Eso significa que el DNS API está listo. Verificar:
+Para levantar un servicio individual en local si necesitás debuggear:
 
 ```bash
-curl http://localhost:8080/health
-# {"status":"ok"}
+docker compose up --build dns-api          # solo el API
+docker compose up --build dns-interceptor  # interceptor + API
+docker compose logs -f dns-api             # ver logs
+docker compose down                        # apagar todo
 ```
-
-### 4.2 Levantar el interceptor junto al API
-
-```bash
-docker compose up --build dns-api dns-interceptor
-```
-
-**¿Qué pasa internamente?**
-1. Docker crea una red virtual llamada `dns-net`.
-2. El DNS API arranca en esa red con el hostname `dns-api` (puerto 8080).
-3. El interceptor arranca en la misma red y puede hablarle al API como `http://dns-api:8080`.
-4. El interceptor expone el puerto UDP/53 en tu máquina.
-
-**Logs esperados del interceptor:**
-
-```
-dns-interceptor  | dns-interceptor escuchando en puerto 53
-dns-interceptor  | DNS API: http://dns-api:8080
-```
-
-Si ves `bind() puerto 53: Address in use`, ver sección [10. Solución de problemas](#10-solución-de-problemas-comunes).
-
-### 4.3 Levantar todo el sistema
-
-```bash
-docker compose up --build
-```
-
-Esto levanta los cuatro servicios. Los que aún no están implementados fallarán al construir, pero no bloquean a los que sí están.
-
-### 4.4 Ver logs en tiempo real
-
-```bash
-# Solo un servicio
-docker compose logs -f dns-api
-docker compose logs -f dns-interceptor
-
-# Todos a la vez
-docker compose logs -f
-```
-
-### 4.5 Detener todo
-
-```bash
-docker compose down
-```
-
-**¿Qué cambia?** Para los contenedores y elimina la red virtual. Los datos en Firebase NO se borran.
 
 ---
 
-## 5. Opción B — Kubernetes con Helm (entrega final)
+## 5. Kubernetes con Helm (método oficial de entrega)
 
-Esta es la forma en que el profesor va a evaluar el proyecto.
+Esta es la forma en que el profesor va a evaluar el proyecto. Usamos **kind** para crear el cluster, igual que en el P0.
 
-### 5.1 Construir las imágenes Docker
+### 5.0 Requisito previo: instalar kind (una sola vez)
 
 ```bash
-cd /ruta/a/2026-01-IC7602/P1
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+chmod +x ./kind
+sudo mv ./kind /usr/local/bin/kind
+kind version
+# kind v0.27.0
+```
 
+### 5.1 Crear el cluster de kind
+
+```bash
+# Posicionarse en la carpeta P1
+cd ~/proyectos/PO-Redes/P1
+
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
+```
+
+**¿Qué hace esto?**
+Crea un cluster de Kubernetes dentro de un contenedor Docker. El archivo `kind-cluster.yaml` mapea el puerto 30053 UDP y 30080 TCP del cluster al host, para poder hacer `nslookup` y `curl` desde tu máquina.
+
+**Salida esperada:**
+```
+Creating cluster "redes-p1" ...
+ ✓ Ensuring node image (kindest/node:v1.32.2)
+ ✓ Preparing nodes
+ ✓ Writing configuration
+ ✓ Starting control-plane
+ ✓ Installing CNI
+ ✓ Installing StorageClass
+Set kubectl context to "kind-redes-p1"
+```
+
+Verificar que kubectl apunta al cluster correcto:
+
+```bash
+kubectl config use-context kind-redes-p1
+kubectl cluster-info --context kind-redes-p1
+```
+
+### 5.2 Construir las imágenes Docker
+
+```bash
 docker build -t dns-api:latest ./dns-api/
 docker build -t dns-interceptor:latest ./dns-interceptor/
 ```
 
-**¿Qué hace `docker build`?**
-Lee el `Dockerfile` de cada carpeta y construye una imagen. La imagen es como una "fotografía" del programa listo para correr.
-
-**Logs esperados:**
-
+**Salida esperada:**
 ```
 [+] Building 45.2s (12/12) FINISHED
- => [builder 1/6] FROM alpine:3.19
- => [builder 2/6] RUN apk add --no-cache g++ cmake make curl-dev
- => [builder 7/7] COPY --from=builder /app/dns_interceptor .
+ => [builder] FROM alpine:3.19
  => exporting to image
- => naming to dns-interceptor:latest
+ => naming to dns-api:latest
 ```
 
 Para servicios de compañeros (cuando estén listos):
@@ -253,143 +220,127 @@ docker build -t health-checker:latest ./health-checker/
 docker build -t dns-ui:latest ./dns-ui/
 ```
 
-### 5.2 Cargar imágenes en el cluster
+### 5.3 Cargar imágenes en el cluster
 
-**Si usás Docker Desktop (K8s local):** Las imágenes están disponibles automáticamente. No hace falta este paso.
-
-**Si usás kind:**
+A diferencia de Docker Desktop, kind necesita que las imágenes se carguen explícitamente:
 
 ```bash
-kind load docker-image dns-api:latest
-kind load docker-image dns-interceptor:latest
+kind load docker-image dns-api:latest --name redes-p1
+kind load docker-image dns-interceptor:latest --name redes-p1
 ```
 
-**Si usás una VM en la nube:** Hay que subir las imágenes a un registry (Docker Hub, ECR, etc.) o copiarlas con `docker save | ssh`.
+**Salida esperada:**
+```
+Image: "dns-api:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
+Image: "dns-interceptor:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
+```
 
-### 5.3 Instalar el chart
-
+Para compañeros:
 ```bash
-helm install redes-p1 P1/redes-p1/ \
-  --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" \
-  --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
+kind load docker-image health-checker:latest --name redes-p1
+kind load docker-image dns-ui:latest --name redes-p1
+```
+
+### 5.4 Instalar el chart
+
+> **Importante:** Copiar el comando completo en una sola línea. Si se parte en dos líneas al pegar, el terminal lo interpretará como dos comandos separados y fallará.
+
+```
+helm install redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
 ```
 
 **¿Qué hace `helm install`?**
 - Crea el namespace `dns-p1` en Kubernetes.
-- Crea un Deployment para el DNS API (le dice a K8s que corra 1 réplica del contenedor).
-- Crea un Service para el DNS API (le da una IP estable dentro del cluster).
-- Crea un Deployment para el interceptor con `hostNetwork: true` (para que pueda usar el puerto 53 del nodo).
+- Despliega el DNS API con un Service NodePort en el puerto 30080.
+- Despliega el DNS Interceptor con un Service NodePort en el puerto 30053 UDP.
 
-**Logs esperados:**
-
+**Salida esperada:**
 ```
 NAME: redes-p1
-LAST DEPLOYED: Mon Apr 27 17:07:42 2026
+LAST DEPLOYED: Mon Apr 27 18:45:02 2026
 NAMESPACE: default
 STATUS: deployed
 REVISION: 1
 ```
 
-### 5.4 Verificar que los pods están corriendo
+### 5.5 Verificar que los pods están corriendo
 
 ```bash
 kubectl get pods -n dns-p1
 ```
 
+**Salida esperada (esperar ~15 segundos):**
 ```
 NAME                               READY   STATUS    RESTARTS   AGE
-dns-api-6f5dfd6ff6-rh5zj           1/1     Running   0          30s
-dns-interceptor-5f775bb9db-68gbl   1/1     Running   0          30s
+dns-api-8467cc5c47-4sd9w           1/1     Running   0          20s
+dns-interceptor-688448c575-5p946   1/1     Running   0          20s
 ```
 
-`1/1 Running` significa que el pod arrancó y está saludable. Si ves `CrashLoopBackOff`, ver logs:
+`1/1 Running` = el pod está saludable. Si ves `CrashLoopBackOff`:
 
 ```bash
 kubectl logs -n dns-p1 -l app=dns-interceptor
 kubectl logs -n dns-p1 -l app=dns-api
 ```
 
-### 5.5 Ver servicios creados
+Ver servicios:
 
 ```bash
 kubectl get svc -n dns-p1
 ```
 
 ```
-NAME      TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE
-dns-api   ClusterIP   10.108.201.238   <none>        8080/TCP   30s
+NAME              TYPE       CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+dns-api           NodePort   10.96.x.x       <none>        8080:30080/TCP   20s
+dns-interceptor   NodePort   10.96.x.x       <none>        53:30053/UDP     20s
 ```
 
-El DNS API tiene una IP interna del cluster (`10.108.x.x`). El interceptor usa `hostNetwork: true` así que no necesita Service propio — usa directamente el puerto 53 del nodo.
+### 5.6 Probar el sistema
 
-### 5.6 Probar desde dentro del cluster
-
-Como el interceptor está en la red interna, la forma más fácil de probar es levantar un pod temporal:
+Desde tu máquina, con `nslookup` apuntando al puerto 30053:
 
 ```bash
-kubectl run dns-test --image=alpine:3.19 --restart=Never -n dns-p1 --rm -i -- sh -c "
-  apk add --no-cache bind-tools -q
-  nslookup single.test.local dns-interceptor.dns-p1.svc.cluster.local
-  nslookup github.com dns-interceptor.dns-p1.svc.cluster.local
-"
-```
+# single → siempre la misma IP
+nslookup -port=30053 single.test.local 127.0.0.1
+# Address: 10.0.0.1
 
-**¿Qué hace este comando?**
-- `kubectl run dns-test` = crea un pod temporal llamado dns-test.
-- `--image=alpine:3.19` = usa la imagen Alpine Linux (liviana).
-- `--rm -i` = borra el pod cuando termina y muestra la salida.
-- `apk add bind-tools` = instala `nslookup` dentro del pod.
-- Luego corre los nslookup apuntando al interceptor.
+# multi → round-robin
+nslookup -port=30053 multi.test.local 127.0.0.1
+# Address: 10.0.0.2
+nslookup -port=30053 multi.test.local 127.0.0.1
+# Address: 10.0.0.3
 
-**Salida esperada:**
+# dominio externo → forward a 8.8.8.8
+nslookup -port=30053 github.com 127.0.0.1
+# Address: 140.82.114.3
 
-```
-=== single.test.local ===
-Server: dns-interceptor.dns-p1.svc.cluster.local
-Address: 10.96.4.214#53
+# DNS API accesible en puerto 30080
+curl http://localhost:30080/health
+# {"status":"ok"}
 
-Non-authoritative answer:
-Name: single.test.local
-Address: 10.0.0.1
-
-=== github.com ===
-Non-authoritative answer:
-Name: github.com
-Address: 140.82.114.3
+curl "http://localhost:30080/api/exists?domain=single.test.local"
+# {"exists":true}
 ```
 
 ### 5.7 Actualizar el chart (cuando cambia el código)
 
 ```bash
-# Reconstruir imagen
+# 1. Reconstruir la imagen
 docker build -t dns-api:latest ./dns-api/
 
-# Aplicar cambios al cluster
-helm upgrade redes-p1 P1/redes-p1/ \
-  --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" \
-  --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
+# 2. Recargar en kind
+kind load docker-image dns-api:latest --name redes-p1
+
+# 3. Reiniciar el pod para que tome la nueva imagen
+kubectl rollout restart deployment/dns-api -n dns-p1
 ```
 
-**¿Diferencia entre `install` y `upgrade`?**
-- `helm install` = primera vez, falla si ya existe.
-- `helm upgrade` = actualiza un release existente.
-- `helm uninstall redes-p1` = borra todo (pods, services, namespace).
-
-### 5.8 Modo prueba local con NodePort (si el puerto 53 está ocupado)
-
-En Docker Desktop el puerto 53 del nodo está ocupado. Para probar localmente sin conflicto:
+### 5.8 Destruir y recrear el cluster desde cero
 
 ```bash
-helm upgrade redes-p1 P1/redes-p1/ \
-  --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" \
-  --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" \
-  --set dns-interceptor.hostNetwork=false \
-  --set dns-interceptor.service.enabled=true \
-  --set "dns-interceptor.env.INTERCEPTOR_PORT=5300" \
-  --set dns-interceptor.service.targetPort=5300
+kind delete cluster --name redes-p1
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
 ```
-
-Esto expone el interceptor en el NodePort 30053. Para probar desde dentro del cluster se accede a él normalmente por el Service.
 
 ---
 
@@ -418,60 +369,53 @@ También carga entradas de IP-to-Country para que el tipo `geo` pueda determinar
 
 ## 7. Probar cada tipo de registro DNS
 
-### Con Docker Compose
+Asegurate de que el cluster y los pods estén corriendo (sección 5) antes de continuar.
 
 ```bash
-# Asegurate de que los servicios están corriendo:
-docker compose up --build dns-api dns-interceptor -d
-
 # single → siempre la misma IP
-nslookup single.test.local 127.0.0.1
-# Respuesta esperada:
-# Name: single.test.local
+nslookup -port=30053 single.test.local 127.0.0.1
 # Address: 10.0.0.1
 
 # multi → round-robin (rota en cada consulta)
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.2
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.3
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.4
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.2 (vuelve al principio)
+nslookup -port=30053 multi.test.local 127.0.0.1   # → 10.0.0.2
+nslookup -port=30053 multi.test.local 127.0.0.1   # → 10.0.0.3
+nslookup -port=30053 multi.test.local 127.0.0.1   # → 10.0.0.4
 
 # weight → distribución probabilística (70/30)
-nslookup weight.test.local 127.0.0.1  # → 10.0.0.5 o 10.0.0.6
+nslookup -port=30053 weight.test.local 127.0.0.1  # → 10.0.0.5 o 10.0.0.6
 
 # geo → IP según país del cliente
-nslookup geo.test.local 127.0.0.1     # → 10.0.1.1 si cliente es de CR
+nslookup -port=30053 geo.test.local 127.0.0.1     # → 10.0.1.1 si cliente es de CR
 
 # round-trip → IP con menor latencia según Health Checker
-nslookup round-trip.test.local 127.0.0.1
+nslookup -port=30053 round-trip.test.local 127.0.0.1
 
 # dominio externo → forward a 8.8.8.8
-nslookup google.com 127.0.0.1
-nslookup github.com 127.0.0.1
+nslookup -port=30053 github.com 127.0.0.1
+# → 140.82.114.3
 ```
 
 ### Leer los logs del interceptor mientras probás
 
 ```bash
-# En una terminal aparte:
-docker compose logs -f dns-interceptor
+kubectl logs -n dns-p1 -l app=dns-interceptor -f
 ```
 
 Verás en tiempo real qué decisión tomó el interceptor por cada consulta:
 
 ```
-[query] 172.18.0.1 dominio=single.test.local
+[query] 10.244.0.1 dominio=single.test.local
 [local] single.test.local → 10.0.0.1 (tipo=single)
 
-[query] 172.18.0.1 dominio=multi.test.local
+[query] 10.244.0.1 dominio=multi.test.local
 [local] multi.test.local → 10.0.0.2 (tipo=multi)
 
-[query] 172.18.0.1 dominio=geo.test.local
-[geo]   cliente 172.18.0.1 → país=CR
+[query] 10.244.0.1 dominio=geo.test.local
+[geo]   cliente 10.244.0.1 → país=CR
 [local] geo.test.local → 10.0.1.1 (tipo=geo)
 
-[query] 172.18.0.1 dominio=google.com
-[fwd]   google.com → 8.8.8.8
+[query] 10.244.0.1 dominio=github.com
+[fwd]   github.com → 8.8.8.8
 ```
 
 **¿Qué significa cada línea?**
@@ -483,36 +427,32 @@ Verás en tiempo real qué decisión tomó el interceptor por cada consulta:
 ### Prueba de concurrencia (multi)
 
 ```bash
-for i in $(seq 1 20); do nslookup multi.test.local 127.0.0.1 & done; wait
+for i in $(seq 1 20); do nslookup -port=30053 multi.test.local 127.0.0.1 & done; wait
 ```
 
-Lanza 20 consultas simultáneas. Verificar en los logs que distribuye entre las tres IPs equitativamente. Esto prueba que el interceptor maneja threads correctamente.
+Lanza 20 consultas simultáneas. Verificar en los logs que distribuye entre las tres IPs equitativamente.
 
 ### Simular IP unhealthy
 
 ```bash
 # Marcar IP como unhealthy
-curl -X POST http://localhost:8080/api/ip_health \
-  -H "Content-Type: application/json" \
-  -d '{"ip":"10.0.0.1","checker_id":"test","healthy":false,"latency_ms":0}'
+curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":false,"latency_ms":0}'
 
-# Ahora single.test.local debe reenviar a 8.8.8.8 porque la IP está unhealthy
-nslookup single.test.local 127.0.0.1
+# single.test.local ahora reenvía a 8.8.8.8 porque la IP está unhealthy
+nslookup -port=30053 single.test.local 127.0.0.1
 ```
 
 Log esperado:
 
 ```
-[query] 172.18.0.1 dominio=single.test.local
+[query] 10.244.0.1 dominio=single.test.local
 [fwd]   single.test.local → 8.8.8.8  ← reenvía porque IP unhealthy
 ```
 
 Restaurar:
 
 ```bash
-curl -X POST http://localhost:8080/api/ip_health \
-  -H "Content-Type: application/json" \
-  -d '{"ip":"10.0.0.1","checker_id":"test","healthy":true,"latency_ms":5}'
+curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":true,"latency_ms":5}'
 ```
 
 ---
@@ -563,12 +503,11 @@ La variable de entorno `DNS_API_URL` te da la URL del API. En Docker Compose es 
 # Construir tu imagen
 docker build -t health-checker:latest ./health-checker/
 
-# Instalar/actualizar el chart habilitando el health-checker
-helm upgrade redes-p1 P1/redes-p1/ \
-  --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" \
-  --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" \
-  --set health-checker.enabled=true \
-  --set health-checker.image.repository=health-checker:latest
+# Cargar en el cluster kind
+kind load docker-image health-checker:latest --name redes-p1
+
+# Actualizar el chart habilitando el health-checker
+helm upgrade redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" --set health-checker.enabled=true --set health-checker.image.repository=health-checker:latest
 ```
 
 El archivo `P1/redes-p1/charts/health-checker/values.yaml` tiene los parámetros que podés ajustar (variables de entorno, número de réplicas, etc.).
@@ -577,7 +516,7 @@ El archivo `P1/redes-p1/charts/health-checker/values.yaml` tiene los parámetros
 
 Tu frontend necesita apuntar al DNS API para hacer los CRUD de registros.
 
-En Docker Compose la URL es `http://localhost:8080`. En K8s tenés que usar el Service del DNS API.
+La URL del DNS API desde dentro del cluster es `http://dns-api.dns-p1.svc.cluster.local:8080`. Desde tu máquina es `http://localhost:30080`.
 
 Los endpoints disponibles para la UI están en la sección [9. Referencia completa de endpoints](#9-referencia-completa-de-endpoints).
 
@@ -586,11 +525,10 @@ Los endpoints disponibles para la UI están en la sección [9. Referencia comple
 ```bash
 docker build -t dns-ui:latest ./dns-ui/
 
-helm upgrade redes-p1 P1/redes-p1/ \
-  --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" \
-  --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" \
-  --set dns-ui.enabled=true \
-  --set dns-ui.image.repository=dns-ui:latest
+```bash
+docker build -t dns-ui:latest ./dns-ui/
+kind load docker-image dns-ui:latest --name redes-p1
+helm upgrade redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" --set dns-ui.enabled=true --set dns-ui.image.repository=dns-ui:latest
 ```
 
 ---
