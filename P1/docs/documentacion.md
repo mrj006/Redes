@@ -35,7 +35,7 @@ El DNS API no implementa lógica de resolución por tipo de registro. Esa respon
 
 ### DNS Interceptor (C++)
 
-Servidor UDP en C++ que escucha en el puerto 53 e intercepta todas las consultas DNS antes de que lleguen a un resolver externo. Su lógica de decisión por paquete es:
+Servidor UDP en C++ que escucha en el puerto 5353 internamente (expuesto como NodePort 30053 en Kubernetes) e intercepta todas las consultas DNS antes de que lleguen a un resolver externo. Su lógica de decisión por paquete es:
 
 1. Si el paquete es un query estándar (QR=0, OPCODE=0): extraer el dominio.
 2. Consultar al DNS API si el dominio existe en Firebase.
@@ -107,7 +107,9 @@ DNS Interceptor                    DNS API                     8.8.8.8
 | CMake | 3.16+ | Build system del Interceptor |
 | Firebase Firestore | REST API | Almacenamiento de registros DNS |
 | Docker | 24+ | Contenedorización de ambos servicios |
-| Docker Compose | 2+ | Orquestación local del sistema completo |
+| Kubernetes (kind) | 0.27 | Cluster local para desarrollo y entrega |
+| Helm | 3+ | Orquestación y despliegue del sistema en K8s |
+| Docker Compose | 2+ | Herramienta auxiliar para debug individual de componentes |
 
 ---
 
@@ -177,11 +179,15 @@ dns-interceptor/
 
 ## 5. Instrucciones de ejecución
 
+El sistema se despliega con Kubernetes usando kind y Helm. Esta es la forma oficial de entrega. Docker Compose solo se usa para debug puntual de un componente individual.
+
 ### Requisitos previos
 
 - Docker 24+ instalado
-- Docker Compose v2+
-- Acceso a internet (para descargar imágenes y conectar con Firebase)
+- kind v0.27+ instalado (`curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64 && chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind`)
+- kubectl instalado
+- Helm 3+ instalado
+- Acceso a internet (para conectar con Firebase)
 
 ### Paso 1: Clonar el repositorio
 
@@ -190,95 +196,87 @@ git clone git@github-marroquin:IsraelHerreraC/2026-01-IC7602.git
 cd 2026-01-IC7602/P1
 ```
 
-### Paso 2: Configurar variables de entorno
-
-Crear el archivo `.env` en la carpeta `P1/` (o editar el existente):
+### Paso 2: Crear el cluster de Kubernetes
 
 ```bash
-# Firebase
-FIREBASE_PROJECT_ID=dns-p1-redes
-FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8
-FIREBASE_SERVICE_ACCOUNT_PATH=/app/firebase-service-account.json
-
-# DNS API
-DNS_API_URL=http://dns-api:8080
-UPSTREAM_DNS=8.8.8.8
-DNS_API_PORT=8080
-
-# DNS Interceptor
-INTERCEPTOR_PORT=53
-
-# Health Checker
-HEALTH_CHECK_INTERVAL=60
-CHECKER_ID=checker-1
-CHECKER_LAT=9.9281
-CHECKER_LON=-84.0907
-CHECKER_COUNTRY=CR
-CHECKER_CITY="San Jose"
-
-# DNS UI
-DNS_UI_PORT=3000
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
+kubectl config use-context kind-redes-p1
 ```
 
-### Paso 3: Levantar el sistema completo
+El archivo `kind-cluster.yaml` mapea el puerto UDP 30053 (DNS Interceptor) y TCP 30080 (DNS API) al host, permitiendo pruebas directas con `nslookup` y `curl` desde la máquina.
+
+### Paso 3: Construir las imágenes Docker
 
 ```bash
-docker compose up --build
+docker build -t dns-api:latest ./dns-api/
+docker build -t dns-interceptor:latest ./dns-interceptor/
 ```
 
-Para correr en background:
+### Paso 4: Cargar las imágenes en el cluster
+
+kind no tiene acceso al registry local de Docker; las imágenes deben cargarse explícitamente:
 
 ```bash
-docker compose up --build -d
+kind load docker-image dns-api:latest --name redes-p1
+kind load docker-image dns-interceptor:latest --name redes-p1
 ```
 
-### Paso 4: Verificar que el DNS API está corriendo
+### Paso 5: Desplegar con Helm
 
 ```bash
-curl http://localhost:8080/health
-# Respuesta esperada: {"status":"ok"}
+helm install redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
 ```
 
-### Paso 5: Verificar que los registros DNS están cargados
+Helm crea el namespace `dns-p1`, despliega el DNS API en NodePort 30080 y el DNS Interceptor en NodePort 30053 UDP.
+
+### Paso 6: Verificar que los pods están corriendo
 
 ```bash
-curl http://localhost:8080/api/records
-# Respuesta esperada: {"records":{...}}
+kubectl get pods -n dns-p1
+# Esperado (esperar ~15 segundos):
+# dns-api-xxx           1/1 Running
+# dns-interceptor-xxx   1/1 Running
+
+kubectl get svc -n dns-p1
+# dns-api           NodePort   ...  8080:30080/TCP
+# dns-interceptor   NodePort   ...    53:30053/UDP
 ```
 
-Si la colección `dns_records` está vacía, poblar Firebase con el script de seed:
+### Paso 7: Poblar Firebase y probar el sistema
 
 ```bash
-cd P1/firebase
-python3 seed.py
+# Cargar datos de prueba en Firebase
+python3 firebase/seed.py
+
+# Verificar el DNS API
+curl http://localhost:30080/health
+# {"status":"ok"}
+
+# Probar resolución DNS local (interceptor en NodePort 30053)
+nslookup -port=30053 single.test.local 127.0.0.1
+# Address: 10.0.0.1
+
+# Probar forward a 8.8.8.8
+nslookup -port=30053 github.com 127.0.0.1
+# Address: 140.82.114.3
 ```
 
-### Detener el sistema
+### Destruir el cluster
 
 ```bash
-docker compose down
+kind delete cluster --name redes-p1
 ```
 
-### Construir y probar solo el DNS API
+### Variables de entorno del sistema
 
-```bash
-# Build de la imagen
-docker build -t dns-api:local ./dns-api
-
-# Correr solo el DNS API
-docker run -d --name dns-api \
-  -e FIREBASE_PROJECT_ID=dns-p1-redes \
-  -e FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8 \
-  -e UPSTREAM_DNS=8.8.8.8 \
-  -p 8080:8080 \
-  dns-api:local
-
-# Verificar
-curl http://localhost:8080/health
-
-# Detener
-docker rm -f dns-api
-```
+| Variable | Componente | Valor en K8s |
+|---|---|---|
+| `FIREBASE_PROJECT_ID` | DNS API | `dns-p1-redes` |
+| `FIREBASE_API_KEY` | DNS API | Ver credenciales del equipo |
+| `UPSTREAM_DNS` | DNS API | `8.8.8.8` |
+| `PORT` | DNS API | `8080` |
+| `DNS_API_URL` | DNS Interceptor | `http://dns-api.dns-p1.svc.cluster.local:8080` |
+| `INTERCEPTOR_PORT` | DNS Interceptor | `5353` (NodePort 30053 lo expone al exterior) |
 
 ---
 
@@ -309,19 +307,19 @@ Si `FIREBASE_PROJECT_ID` o `FIREBASE_API_KEY` no están definidas, el servidor t
 
 **Ejemplo — GET /api/exists:**
 ```bash
-curl "http://localhost:8080/api/exists?domain=single.test.local"
+curl "http://localhost:30080/api/exists?domain=single.test.local"
 # {"exists":true}
 ```
 
 **Ejemplo — GET /api/record:**
 ```bash
-curl "http://localhost:8080/api/record?domain=weight.test.local"
+curl "http://localhost:30080/api/record?domain=weight.test.local"
 # {"type":"weight","weighted_ips":[{"ip":"10.0.0.1","weight":70},{"ip":"10.0.0.2","weight":30}]}
 ```
 
 **Ejemplo — POST /api/dns_resolver:**
 ```bash
-curl -X POST http://localhost:8080/api/dns_resolver \
+curl -X POST http://localhost:30080/api/dns_resolver \
   -H "Content-Type: application/json" \
   -d '{"data":"AAABAAABAAAAAAAGZ29vZ2xlA2NvbQAAAQAB"}'
 # {"data":"<respuesta BASE64>"}
@@ -338,7 +336,7 @@ curl -X POST http://localhost:8080/api/dns_resolver \
 
 **Ejemplo — POST /api/ip_health:**
 ```bash
-curl -X POST http://localhost:8080/api/ip_health \
+curl -X POST http://localhost:30080/api/ip_health \
   -H "Content-Type: application/json" \
   -d '{"ip":"10.0.0.1","checker_id":"checker-1","healthy":true,"latency_ms":12.5}'
 # {"ok":true}
@@ -346,7 +344,7 @@ curl -X POST http://localhost:8080/api/ip_health \
 
 **Ejemplo — POST /api/checkers:**
 ```bash
-curl -X POST http://localhost:8080/api/checkers \
+curl -X POST http://localhost:30080/api/checkers \
   -H "Content-Type: application/json" \
   -d '{"checker_id":"checker-1","lat":9.9281,"lon":-84.0907,"country":"CR","city":"San Jose"}'
 # {"ok":true}
@@ -369,7 +367,7 @@ curl -X POST http://localhost:8080/api/checkers \
 
 **Ejemplo — POST /api/records (tipo geo):**
 ```bash
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{
     "domain": "geo.test.local",
@@ -385,7 +383,7 @@ curl -X POST http://localhost:8080/api/records \
 **Nota sobre CIDR en URLs:** Gin no acepta `/` en parámetros de ruta. Por eso los CIDRs usan `~` como separador en la URL. Por ejemplo, para el CIDR `10.0.0.0/8` la URL es `10.0.0.0~8`.
 
 ```bash
-curl -X DELETE http://localhost:8080/api/ip_to_country/10.0.0.0~8
+curl -X DELETE http://localhost:30080/api/ip_to_country/10.0.0.0~8
 ```
 
 ---
@@ -612,43 +610,41 @@ Estas pruebas verifican el pipeline completo con tráfico DNS real.
 
 #### Requisito previo
 
-```bash
-docker compose up --build dns-api dns-interceptor
-```
+El cluster de kind debe estar corriendo con ambos pods en estado `1/1 Running` (ver sección 5). El interceptor está expuesto en el puerto 30053 UDP del host.
 
 #### Todos los tipos de registro
 
 ```bash
 # single — siempre la misma IP
-nslookup single.test.local 127.0.0.1
+nslookup -port=30053 single.test.local 127.0.0.1
 # Esperado: Address: 10.0.0.1
 
 # multi — round-robin cíclico
-nslookup multi.test.local 127.0.0.1   # 10.0.0.2
-nslookup multi.test.local 127.0.0.1   # 10.0.0.3
-nslookup multi.test.local 127.0.0.1   # 10.0.0.4
+nslookup -port=30053 multi.test.local 127.0.0.1   # 10.0.0.2
+nslookup -port=30053 multi.test.local 127.0.0.1   # 10.0.0.3
+nslookup -port=30053 multi.test.local 127.0.0.1   # 10.0.0.4
 
 # weight — distribución probabilística 70/30
-nslookup weight.test.local 127.0.0.1
+nslookup -port=30053 weight.test.local 127.0.0.1
 # Esperado: 10.0.0.5 (~70% de las veces) o 10.0.0.6 (~30%)
 
 # geo — IP del país del cliente (requiere CIDR en ip_to_country)
-nslookup geo.test.local 127.0.0.1
-# Esperado: 10.0.0.7 si el cliente cae en CIDR de CR
+nslookup -port=30053 geo.test.local 127.0.0.1
+# Esperado: 10.0.1.1 si el cliente cae en CIDR de CR
 
 # round-trip — primera IP healthy
-nslookup roundtrip.test.local 127.0.0.1
-# Esperado: 10.0.0.9
+nslookup -port=30053 round-trip.test.local 127.0.0.1
+# Esperado: IP con menor latencia registrada por el Health Checker
 
 # dominio externo — forward a 8.8.8.8
-nslookup google.com 127.0.0.1
-# Esperado: IP real de Google
+nslookup -port=30053 github.com 127.0.0.1
+# Esperado: IP real de GitHub
 ```
 
 #### Prueba de concurrencia
 
 ```bash
-for i in $(seq 1 20); do nslookup multi.test.local 127.0.0.1 & done; wait
+for i in $(seq 1 20); do nslookup -port=30053 multi.test.local 127.0.0.1 & done; wait
 ```
 
 Verifica que el interceptor maneja 20 queries en paralelo sin race conditions. Las IPs deben estar distribuidas equitativamente entre `10.0.0.2`, `10.0.0.3` y `10.0.0.4`.
@@ -656,19 +652,19 @@ Verifica que el interceptor maneja 20 queries en paralelo sin race conditions. L
 #### Verificar los logs del interceptor
 
 ```bash
-docker compose logs dns-interceptor
+kubectl logs -n dns-p1 -l app=dns-interceptor -f
 ```
 
 Formato de logs esperado:
 
 ```
-[query] 172.18.0.1 dominio=single.test.local
+[query] 10.244.0.1 dominio=single.test.local
 [local] single.test.local → 10.0.0.1 (tipo=single)
-[query] 172.18.0.1 dominio=geo.test.local
-[geo]   cliente 172.18.0.1 → país=CR
-[local] geo.test.local → 10.0.0.7 (tipo=geo)
-[query] 172.18.0.1 dominio=google.com
-[fwd]   google.com → 8.8.8.8
+[query] 10.244.0.1 dominio=geo.test.local
+[geo]   cliente 10.244.0.1 → país=CR
+[local] geo.test.local → 10.0.1.1 (tipo=geo)
+[query] 10.244.0.1 dominio=github.com
+[fwd]   github.com → 8.8.8.8
 ```
 
 ---
@@ -679,25 +675,25 @@ Esta prueba verifica el flujo completo de creación, consulta y eliminación de 
 
 ```bash
 # 1. Crear registro
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"prueba.manual.local","type":"single","ip":"10.50.0.1"}'
 # Esperado: {"ok":true,"domain":"prueba.manual.local"}
 
 # 2. Verificar que existe
-curl "http://localhost:8080/api/exists?domain=prueba.manual.local"
+curl "http://localhost:30080/api/exists?domain=prueba.manual.local"
 # Esperado: {"exists":true}
 
 # 3. Obtener el registro
-curl "http://localhost:8080/api/record?domain=prueba.manual.local"
+curl "http://localhost:30080/api/record?domain=prueba.manual.local"
 # Esperado: {"type":"single","ip":"10.50.0.1",...}
 
 # 4. Eliminar
-curl -X DELETE http://localhost:8080/api/records/prueba.manual.local
+curl -X DELETE http://localhost:30080/api/records/prueba.manual.local
 # Esperado: {"ok":true}
 
 # 5. Verificar que ya no existe
-curl "http://localhost:8080/api/exists?domain=prueba.manual.local"
+curl "http://localhost:30080/api/exists?domain=prueba.manual.local"
 # Esperado: {"exists":false}
 ```
 
@@ -715,7 +711,7 @@ curl "http://localhost:8080/api/exists?domain=prueba.manual.local"
 
 5. **Las IPs en los registros `round-trip` deben tener votos en `ip_health` para que el Health Checker tenga información de latencia.** Si el Health Checker no ha corrido todavía, el Interceptor no tendrá latencias reales con qué comparar.
 
-6. **Usar `docker compose logs -f dns-api` para ver los logs del API en tiempo real.** Cada request queda registrado con método, ruta y código de respuesta, lo cual facilita mucho el debug de integración.
+6. **Usar `kubectl logs -n dns-p1 -l app=dns-api -f` para ver los logs del API en tiempo real.** Cada request queda registrado con método, ruta y código de respuesta, lo cual facilita mucho el debug de integración.
 
 7. **El cliente Firebase tiene timeout de 5 segundos en cada request.** Si Firebase no responde en ese tiempo, el request al DNS API falla con 500 o 502. Verificar la conexión a internet y las credenciales si los logs muestran timeouts frecuentes.
 

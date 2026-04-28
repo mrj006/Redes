@@ -120,9 +120,10 @@ docker --version
 docker compose version
 # Docker Compose version v2.x.x
 
-# Para Kubernetes (opcional para desarrollo)
+# Para Kubernetes (requerido para la entrega)
 kubectl version --client
 helm version
+kind version
 ```
 
 Clonar el repositorio:
@@ -524,9 +525,6 @@ Los endpoints disponibles para la UI están en la sección [9. Referencia comple
 
 ```bash
 docker build -t dns-ui:latest ./dns-ui/
-
-```bash
-docker build -t dns-ui:latest ./dns-ui/
 kind load docker-image dns-ui:latest --name redes-p1
 helm upgrade redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" --set dns-ui.enabled=true --set dns-ui.image.repository=dns-ui:latest
 ```
@@ -544,10 +542,10 @@ GET /api/exists?domain=<dominio>
 ```
 
 ```bash
-curl "http://localhost:8080/api/exists?domain=single.test.local"
+curl "http://localhost:30080/api/exists?domain=single.test.local"
 # {"exists":true}
 
-curl "http://localhost:8080/api/exists?domain=no-existe.com"
+curl "http://localhost:30080/api/exists?domain=no-existe.com"
 # {"exists":false}
 ```
 
@@ -558,16 +556,16 @@ GET /api/record?domain=<dominio>
 ```
 
 ```bash
-curl "http://localhost:8080/api/record?domain=single.test.local"
+curl "http://localhost:30080/api/record?domain=single.test.local"
 # {"type":"single","ip":"10.0.0.1","ips":null,"weighted_ips":null,"geo_ips":null}
 
-curl "http://localhost:8080/api/record?domain=multi.test.local"
+curl "http://localhost:30080/api/record?domain=multi.test.local"
 # {"type":"multi","ips":["10.0.0.2","10.0.0.3","10.0.0.4"],...}
 
-curl "http://localhost:8080/api/record?domain=weight.test.local"
+curl "http://localhost:30080/api/record?domain=weight.test.local"
 # {"type":"weight","weighted_ips":[{"ip":"10.0.0.5","weight":70},{"ip":"10.0.0.6","weight":30}],...}
 
-curl "http://localhost:8080/api/record?domain=geo.test.local"
+curl "http://localhost:30080/api/record?domain=geo.test.local"
 # {"type":"geo","geo_ips":[{"country":"CR","ips":["10.0.1.1","10.0.1.2"]},{"country":"US","ips":["10.0.1.3"]}],...}
 ```
 
@@ -578,11 +576,11 @@ GET /api/ip_health?ip=<ip>
 ```
 
 ```bash
-curl "http://localhost:8080/api/ip_health?ip=10.0.0.1"
+curl "http://localhost:30080/api/ip_health?ip=10.0.0.1"
 # {"healthy":true}
 
 # Si no hay registro para la IP, devuelve healthy:true por defecto
-curl "http://localhost:8080/api/ip_health?ip=99.99.99.99"
+curl "http://localhost:30080/api/ip_health?ip=99.99.99.99"
 # {"healthy":true}
 ```
 
@@ -594,7 +592,7 @@ Body: {"data": "<paquete DNS binario en BASE64>"}
 ```
 
 ```bash
-curl -X POST http://localhost:8080/api/dns_resolver \
+curl -X POST http://localhost:30080/api/dns_resolver \
   -H "Content-Type: application/json" \
   -d '{"data":"AAABAAABAAAAAAAGZ29vZ2xlA2NvbQAAAQAB"}'
 # {"data":"<respuesta en BASE64>"}
@@ -607,11 +605,11 @@ GET /api/ip_to_country/lookup?ip=<ip>
 ```
 
 ```bash
-curl "http://localhost:8080/api/ip_to_country/lookup?ip=10.0.0.5"
+curl "http://localhost:30080/api/ip_to_country/lookup?ip=10.0.0.5"
 # {"country":"CR"}
 
 # Si no hay registro para esa IP
-curl "http://localhost:8080/api/ip_to_country/lookup?ip=8.8.8.8"
+curl "http://localhost:30080/api/ip_to_country/lookup?ip=8.8.8.8"
 # {"country":""}
 ```
 
@@ -626,7 +624,7 @@ POST /api/ip_health
 ```
 
 ```bash
-curl -X POST http://localhost:8080/api/ip_health \
+curl -X POST http://localhost:30080/api/ip_health \
   -H "Content-Type: application/json" \
   -d '{
     "ip": "10.0.0.1",
@@ -644,7 +642,7 @@ POST /api/checkers
 ```
 
 ```bash
-curl -X POST http://localhost:8080/api/checkers \
+curl -X POST http://localhost:30080/api/checkers \
   -H "Content-Type: application/json" \
   -d '{
     "checker_id": "checker-cr-1",
@@ -663,7 +661,7 @@ curl -X POST http://localhost:8080/api/checkers \
 #### Listar todos los registros
 
 ```bash
-curl "http://localhost:8080/api/records"
+curl "http://localhost:30080/api/records"
 # {"records":{"single.test.local":{"type":"single","ip":"10.0.0.1"},...}}
 ```
 
@@ -671,28 +669,28 @@ curl "http://localhost:8080/api/records"
 
 ```bash
 # single
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"mi-sitio.local","type":"single","ip":"10.1.0.1"}'
 # {"ok":true,"domain":"mi-sitio.local"}  — HTTP 201
 
 # multi
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"multi.local","type":"multi","ips":["10.1.0.1","10.1.0.2","10.1.0.3"]}'
 
 # weight
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"w.local","type":"weight","weighted_ips":[{"ip":"10.1.0.1","weight":70},{"ip":"10.1.0.2","weight":30}]}'
 
 # geo
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"geo.local","type":"geo","geo_ips":[{"country":"CR","ips":["10.1.0.1"]},{"country":"US","ips":["10.1.0.2"]}]}'
 
 # round-trip
-curl -X POST http://localhost:8080/api/records \
+curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
   -d '{"domain":"rt.local","type":"round-trip","ips":["10.1.0.1","10.1.0.2","10.1.0.3"]}'
 ```
@@ -700,7 +698,7 @@ curl -X POST http://localhost:8080/api/records \
 #### Actualizar un registro
 
 ```bash
-curl -X PUT http://localhost:8080/api/records/mi-sitio.local \
+curl -X PUT http://localhost:30080/api/records/mi-sitio.local \
   -H "Content-Type: application/json" \
   -d '{"type":"single","ip":"10.1.0.99"}'
 # {"ok":true}
@@ -709,7 +707,7 @@ curl -X PUT http://localhost:8080/api/records/mi-sitio.local \
 #### Eliminar un registro
 
 ```bash
-curl -X DELETE http://localhost:8080/api/records/mi-sitio.local
+curl -X DELETE http://localhost:30080/api/records/mi-sitio.local
 # {"ok":true}
 ```
 
@@ -720,14 +718,14 @@ curl -X DELETE http://localhost:8080/api/records/mi-sitio.local
 #### Listar todas las entradas
 
 ```bash
-curl "http://localhost:8080/api/ip_to_country"
+curl "http://localhost:30080/api/ip_to_country"
 # {"entries":[{"cidr":"10.0.0.0/8","country":"CR","lat":9.93,"lon":-84.09},...]}
 ```
 
 #### Crear una entrada
 
 ```bash
-curl -X POST http://localhost:8080/api/ip_to_country \
+curl -X POST http://localhost:30080/api/ip_to_country \
   -H "Content-Type: application/json" \
   -d '{"cidr":"192.168.1.0/24","country":"MX","lat":19.43,"lon":-99.13}'
 # {"ok":true}  — HTTP 201
@@ -739,12 +737,12 @@ curl -X POST http://localhost:8080/api/ip_to_country \
 
 ```bash
 # Actualizar
-curl -X PUT http://localhost:8080/api/ip_to_country/192.168.1.0~24 \
+curl -X PUT http://localhost:30080/api/ip_to_country/192.168.1.0~24 \
   -H "Content-Type: application/json" \
   -d '{"country":"MX","lat":20.0,"lon":-100.0}'
 
 # Eliminar
-curl -X DELETE http://localhost:8080/api/ip_to_country/192.168.1.0~24
+curl -X DELETE http://localhost:30080/api/ip_to_country/192.168.1.0~24
 ```
 
 ---
@@ -752,7 +750,7 @@ curl -X DELETE http://localhost:8080/api/ip_to_country/192.168.1.0~24
 ### Health del servidor
 
 ```bash
-curl http://localhost:8080/health
+curl http://localhost:30080/health
 # {"status":"ok"}
 ```
 
@@ -775,18 +773,22 @@ curl http://localhost:8080/health
 
 ### "bind() puerto 53: Address in use"
 
-El puerto 53 ya está ocupado en tu máquina. Causa más común: `systemd-resolved` en Linux.
+Este error NO debe aparecer en nuestra solución con kind, porque el interceptor escucha en el puerto 5353 internamente y el NodePort 30053 lo expone al exterior.
 
-**Solución temporal (para pruebas):**
+Si aparece de todas formas, significa que el pod se está configurando mal. Verificar:
+
+```bash
+kubectl describe pod -n dns-p1 -l app=dns-interceptor
+# Buscar en "Environment": INTERCEPTOR_PORT debe ser "5353", no "53"
+```
+
+Si `systemd-resolved` interfiere con pruebas fuera de Docker, detenerlo temporalmente:
 
 ```bash
 sudo systemctl stop systemd-resolved
-docker compose up --build dns-api dns-interceptor
-# Al terminar:
+# Al terminar las pruebas:
 sudo systemctl start systemd-resolved
 ```
-
-**En Docker Desktop (K8s):** Usar el modo NodePort descrito en [5.8](#58-modo-prueba-local-con-nodeport-si-el-puerto-53-está-ocupado).
 
 ---
 
@@ -822,14 +824,14 @@ kubectl describe pod -n dns-p1 <nombre-del-pod>
 Causas posibles:
 
 1. **Firebase no tiene datos:** correr `python3 firebase/seed.py`.
-2. **DNS API no puede conectarse a Firebase:** revisar logs con `docker compose logs dns-api`.
+2. **DNS API no puede conectarse a Firebase:** revisar logs con `kubectl logs -n dns-p1 -l app=dns-api`.
 3. **Interceptor no puede conectarse al DNS API:** revisar variable `DNS_API_URL`.
 
 Diagnóstico rápido:
 
 ```bash
 # Verificar que el DNS API puede consultar Firebase
-curl "http://localhost:8080/api/exists?domain=single.test.local"
+curl "http://localhost:30080/api/exists?domain=single.test.local"
 # Si devuelve {"exists":false} cuando debería ser true → problema de Firebase/seed
 # Si la conexión falla → problema de credenciales o red
 ```
@@ -878,9 +880,11 @@ Para generación de números aleatorios en threads concurrentes. Si todos los th
 
 `ip_is_healthy` devuelve `true` por defecto cuando no hay datos en Firebase. Esto es una decisión deliberada: el sistema funciona sin el Health Checker, simplemente sin la capacidad de descartar IPs unhealthy. El interceptor no falla si algún componente no está disponible.
 
-### ¿Por qué `hostNetwork: true` en el Deployment del interceptor?
+### ¿Por qué el interceptor usa NodePort en lugar de `hostNetwork: true`?
 
-En Kubernetes, los pods tienen su propia red interna. El puerto 53 en esa red lo usa CoreDNS (el DNS interno del cluster). Si el interceptor intenta bindear el puerto 53 en la red del pod, conflicta con CoreDNS. Con `hostNetwork: true`, el pod usa directamente la red del nodo (la máquina real), donde el puerto 53 está disponible. El interceptor entonces es accesible en el puerto 53 de la IP del nodo, no de la IP del pod.
+El interceptor escucha en el puerto 5353 internamente (`INTERCEPTOR_PORT=5353`). Un Service de tipo NodePort mapea ese puerto al 30053 en el nodo. Desde la máquina host, se accede con `nslookup -port=30053`.
+
+No usamos `hostNetwork: true` porque eso haría que el pod comparta la red del nodo real, y el puerto 53 en el nodo está ocupado por CoreDNS (el DNS interno del cluster). Con NodePort en el 30053 evitamos ese conflicto por completo y el setup es más limpio: no necesitamos privilegios especiales de red ni deshabilitar CoreDNS.
 
 ### ¿Por qué el `.env` está en el repo?
 
