@@ -9,7 +9,7 @@
 3. [Requisitos para correr el proyecto](#3-requisitos-para-correr-el-proyecto)
 4. [Nota sobre Docker Compose](#4-nota-sobre-docker-compose)
 5. [Kubernetes con Helm (método oficial de entrega)](#5-kubernetes-con-helm-método-oficial-de-entrega)
-   - [5.9 Demo avanzada — resolv.conf](#59-demo-avanzada--usar-el-interceptor-como-dns-del-sistema-resolvconf)
+   - [5.9 Fallback si no podés parar systemd-resolved](#59-fallback-si-no-podés-parar-systemd-resolved-wsl2-con-restricciones)
 6. [Poblar Firebase con datos de prueba](#6-poblar-firebase-con-datos-de-prueba)
 7. [Probar cada tipo de registro DNS](#7-probar-cada-tipo-de-registro-dns)
 8. [Integrar tu componente al sistema](#8-integrar-tu-componente-al-sistema)
@@ -171,15 +171,34 @@ kind version
 
 ### 5.1 Crear el cluster de kind
 
+El repositorio incluye dos configuraciones de cluster. **Usar `kind-cluster-demo.yaml` para la entrega y la revisión con el profesor.**
+
+| Archivo | Puerto DNS en el host | Cuándo usarlo |
+|---|---|---|
+| `kind-cluster-demo.yaml` | **53** (estándar) | Entrega, demo con el profesor |
+| `kind-cluster.yaml` | 30053 | Desarrollo en WSL2 si el puerto 53 está ocupado |
+
+#### Paso previo en Linux/WSL2: liberar el puerto 53
+
+En Ubuntu y WSL2 el servicio `systemd-resolved` ocupa el puerto 53. Hay que detenerlo antes de crear el cluster con `kind-cluster-demo.yaml`:
+
+```bash
+sudo systemctl stop systemd-resolved
+```
+
+Esto desactiva temporalmente el DNS del sistema operativo. Al terminar la sesión de trabajo se reactiva (ver sección 5.8).
+
+#### Crear el cluster
+
 ```bash
 # Posicionarse en la carpeta P1
 cd ~/proyectos/PO-Redes/P1
 
-kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster-demo.yaml
 ```
 
 **¿Qué hace esto?**
-Crea un cluster de Kubernetes dentro de un contenedor Docker. El archivo `kind-cluster.yaml` mapea el puerto 30053 UDP y 30080 TCP del cluster al host, para poder hacer `nslookup` y `curl` desde tu máquina.
+Crea un cluster de Kubernetes dentro de un contenedor Docker. El archivo `kind-cluster-demo.yaml` mapea el puerto **53 UDP** del host al cluster (para que `nslookup` funcione sin flags especiales) y el puerto **30080 TCP** para el DNS API.
 
 **Salida esperada:**
 ```
@@ -299,21 +318,21 @@ dns-interceptor   NodePort   10.96.x.x       <none>        53:30053/UDP     20s
 
 ### 5.6 Probar el sistema
 
-Desde tu máquina, con `nslookup` apuntando al puerto 30053:
+Con `kind-cluster-demo.yaml`, el interceptor está disponible en el puerto 53 estándar. No se necesita ningún flag especial en `nslookup`:
 
 ```bash
 # single → siempre la misma IP
-nslookup -port=30053 single.test.local 127.0.0.1
+nslookup single.test.local 127.0.0.1
 # Address: 10.0.0.1
 
 # multi → round-robin
-nslookup -port=30053 multi.test.local 127.0.0.1
+nslookup multi.test.local 127.0.0.1
 # Address: 10.0.0.2
-nslookup -port=30053 multi.test.local 127.0.0.1
+nslookup multi.test.local 127.0.0.1
 # Address: 10.0.0.3
 
 # dominio externo → forward a 8.8.8.8
-nslookup -port=30053 github.com 127.0.0.1
+nslookup github.com 127.0.0.1
 # Address: 140.82.114.3
 
 # DNS API accesible en puerto 30080
@@ -322,6 +341,17 @@ curl http://localhost:30080/health
 
 curl "http://localhost:30080/api/exists?domain=single.test.local"
 # {"exists":true}
+```
+
+También podés apuntar `resolv.conf` al interceptor para que **todo el sistema operativo** use tu DNS:
+
+```bash
+sudo cp /etc/resolv.conf /etc/resolv.conf.backup
+echo "nameserver 127.0.0.1" | sudo tee /etc/resolv.conf
+
+# Ahora cualquier herramienta del sistema usa tu interceptor
+curl https://github.com
+ping single.test.local
 ```
 
 ### 5.7 Actualizar el chart (cuando cambia el código)
@@ -337,108 +367,89 @@ kind load docker-image dns-api:latest --name redes-p1
 kubectl rollout restart deployment/dns-api -n dns-p1
 ```
 
-### 5.8 Destruir y recrear el cluster desde cero
+### 5.8 Destruir el cluster y restaurar el sistema
 
 ```bash
+# Restaurar resolv.conf si lo modificaste
+sudo cp /etc/resolv.conf.backup /etc/resolv.conf
+
+# Eliminar el cluster
 kind delete cluster --name redes-p1
-kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
+
+# Reactivar el DNS del sistema operativo
+sudo systemctl start systemd-resolved
+```
+
+Para recrear el cluster desde cero:
+
+```bash
+sudo systemctl stop systemd-resolved
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster-demo.yaml
 ```
 
 ---
 
-## 5.9 Demo avanzada — usar el interceptor como DNS del sistema (resolv.conf)
+## 5.9 Fallback: si no podés parar systemd-resolved (WSL2 con restricciones)
 
-Con el setup de kind y NodePort 30053 podés probar con `nslookup -port=30053`. Si querés ir un paso más allá y que **todo el sistema operativo** use tu interceptor (navegador, curl, ping, todo), necesitás que el interceptor escuche en el puerto 53 estándar. Esto se hace con Docker Compose, no con kind.
+El flujo principal (secciones 5.1–5.8) requiere liberar el puerto 53 parando `systemd-resolved`. Si eso no es posible en tu entorno de desarrollo, hay dos alternativas:
 
-### ¿Por qué no con kind?
+### Alternativa A — kind con puerto 30053
 
-`resolv.conf` no soporta puertos custom — siempre apunta al 53. Con kind usamos el NodePort 30053 porque el puerto 53 de tu máquina está ocupado por `systemd-resolved` (el DNS del sistema operativo de Ubuntu/WSL2). Docker Compose puede tomar ese puerto si primero liberás `systemd-resolved`.
-
-### Pasos
-
-**1. Parar systemd-resolved (libera el puerto 53):**
+Usar `kind-cluster.yaml` en lugar de `kind-cluster-demo.yaml`. El interceptor queda accesible en el puerto 30053 en vez del 53:
 
 ```bash
-sudo systemctl stop systemd-resolved
+# No hace falta parar systemd-resolved
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
+
+# (seguir el resto del flujo igual: build, load, helm install)
+
+# Las pruebas usan -port=30053
+nslookup -port=30053 single.test.local 127.0.0.1
+nslookup -port=30053 github.com 127.0.0.1
 ```
 
-Esto desactiva temporalmente el DNS del sistema operativo. No te preocupés — lo reactivás al terminar.
+Esta alternativa **no usa el puerto 53 estándar**, por lo que `resolv.conf` no funcionará. Es suficiente para desarrollo pero no para la demo oficial.
 
-**2. Crear el archivo `.env` en `P1/` si no existe:**
+### Alternativa B — Docker Compose en el puerto 53
+
+Docker Compose puede escuchar directamente en el puerto 53 si `systemd-resolved` está detenido. A diferencia de kind, Docker tiene permisos para bindear ese puerto sin configuración adicional.
 
 ```bash
+# 1. Liberar el puerto 53
+sudo systemctl stop systemd-resolved
+
+# 2. Crear .env en P1/ con estas variables
+cat > .env << 'EOF'
 FIREBASE_PROJECT_ID=dns-p1-redes
 FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8
 DNS_API_URL=http://dns-api:8080
 UPSTREAM_DNS=8.8.8.8
 DNS_API_PORT=8080
 INTERCEPTOR_PORT=53
-```
+EOF
 
-**3. Levantar con Docker Compose:**
-
-```bash
-cd P1
+# 3. Levantar
 docker compose up --build dns-api dns-interceptor
-```
 
-**Salida esperada:**
-```
-dns-api        | [GIN-debug] Listening on :8080
-dns-interceptor | [interceptor] escuchando UDP en 0.0.0.0:53
-```
-
-**4. Verificar que responde en el puerto 53 estándar:**
-
-```bash
-# Sin -port, porque ahora sí está en el 53
+# 4. Probar (sin -port, usa el 53 estándar)
 nslookup single.test.local 127.0.0.1
-# Address: 10.0.0.1
-
 nslookup github.com 127.0.0.1
-# Address: 140.82.114.3
-```
 
-**5. Apuntar resolv.conf al interceptor:**
-
-```bash
-# Hacer backup primero
-sudo cp /etc/resolv.conf /etc/resolv.conf.backup
-
-# Apuntar al interceptor local
-echo "nameserver 127.0.0.1" | sudo tee /etc/resolv.conf
-```
-
-Ahora todo el sistema usa tu interceptor:
-
-```bash
-curl https://github.com          # resuelve via tu interceptor → forward a 8.8.8.8
-curl http://single.test.local    # resuelve via Firebase → 10.0.0.1
-ping multi.test.local            # round-robin entre IPs
-```
-
-**6. Restaurar el sistema al terminar:**
-
-```bash
-# Restaurar resolv.conf
-sudo cp /etc/resolv.conf.backup /etc/resolv.conf
-
-# Apagar Docker Compose
+# 5. Al terminar
 docker compose down
-
-# Reactivar el DNS del sistema operativo
 sudo systemctl start systemd-resolved
 ```
 
-### Diferencias entre los dos modos
+### Comparativa de los tres modos
 
-| | kind + NodePort | Docker Compose + resolv.conf |
-|---|---|---|
-| Puerto del interceptor | 30053 (NodePort) | 53 (estándar) |
-| Comando de prueba | `nslookup -port=30053 domain 127.0.0.1` | `nslookup domain 127.0.0.1` |
-| resolv.conf funciona | No | Sí |
-| Requiere parar systemd-resolved | No | Sí |
-| Método de entrega oficial | Sí (Helm automatizado) | No (solo para esta demo) |
+| | kind-cluster-demo.yaml | kind-cluster.yaml | Docker Compose |
+|---|---|---|---|
+| Puerto DNS en el host | **53** | 30053 | **53** |
+| `nslookup` sin flags | Sí | No (requiere `-port=30053`) | Sí |
+| `resolv.conf` funciona | Sí | No | Sí |
+| Requiere parar systemd-resolved | Sí | No | Sí |
+| Automatización con Helm | Sí | Sí | No |
+| Método de entrega oficial | **Sí** | Solo si hay restricciones | No |
 
 ---
 
@@ -471,25 +482,25 @@ Asegurate de que el cluster y los pods estén corriendo (sección 5) antes de co
 
 ```bash
 # single → siempre la misma IP
-nslookup -port=30053 single.test.local 127.0.0.1
+nslookup single.test.local 127.0.0.1
 # Address: 10.0.0.1
 
 # multi → round-robin (rota en cada consulta)
-nslookup -port=30053 multi.test.local 127.0.0.1   # → 10.0.0.2
-nslookup -port=30053 multi.test.local 127.0.0.1   # → 10.0.0.3
-nslookup -port=30053 multi.test.local 127.0.0.1   # → 10.0.0.4
+nslookup multi.test.local 127.0.0.1   # → 10.0.0.2
+nslookup multi.test.local 127.0.0.1   # → 10.0.0.3
+nslookup multi.test.local 127.0.0.1   # → 10.0.0.4
 
 # weight → distribución probabilística (70/30)
-nslookup -port=30053 weight.test.local 127.0.0.1  # → 10.0.0.5 o 10.0.0.6
+nslookup weight.test.local 127.0.0.1  # → 10.0.0.5 o 10.0.0.6
 
 # geo → IP según país del cliente
-nslookup -port=30053 geo.test.local 127.0.0.1     # → 10.0.1.1 si cliente es de CR
+nslookup geo.test.local 127.0.0.1     # → 10.0.1.1 si cliente es de CR
 
 # round-trip → IP con menor latencia según Health Checker
-nslookup -port=30053 round-trip.test.local 127.0.0.1
+nslookup round-trip.test.local 127.0.0.1
 
 # dominio externo → forward a 8.8.8.8
-nslookup -port=30053 github.com 127.0.0.1
+nslookup github.com 127.0.0.1
 # → 140.82.114.3
 ```
 
@@ -525,7 +536,7 @@ Verás en tiempo real qué decisión tomó el interceptor por cada consulta:
 ### Prueba de concurrencia (multi)
 
 ```bash
-for i in $(seq 1 20); do nslookup -port=30053 multi.test.local 127.0.0.1 & done; wait
+for i in $(seq 1 20); do nslookup multi.test.local 127.0.0.1 & done; wait
 ```
 
 Lanza 20 consultas simultáneas. Verificar en los logs que distribuye entre las tres IPs equitativamente.
@@ -537,7 +548,7 @@ Lanza 20 consultas simultáneas. Verificar en los logs que distribuye entre las 
 curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":false,"latency_ms":0}'
 
 # single.test.local ahora reenvía a 8.8.8.8 porque la IP está unhealthy
-nslookup -port=30053 single.test.local 127.0.0.1
+nslookup single.test.local 127.0.0.1
 ```
 
 Log esperado:
@@ -998,7 +1009,7 @@ Para generación de números aleatorios en threads concurrentes. Si todos los th
 
 ### ¿Por qué el interceptor usa NodePort en lugar de `hostNetwork: true`?
 
-El interceptor escucha en el puerto 5353 internamente (`INTERCEPTOR_PORT=5353`). Un Service de tipo NodePort mapea ese puerto al 30053 en el nodo. Desde la máquina host, se accede con `nslookup -port=30053`.
+El interceptor escucha en el puerto 5353 internamente (`INTERCEPTOR_PORT=5353`). Un Service de tipo NodePort mapea ese puerto al 30053 en el nodo kind. Para la demo oficial, `kind-cluster-demo.yaml` mapea el puerto 53 del host al NodePort 30053, de modo que `nslookup single.test.local 127.0.0.1` funciona sin flags adicionales.
 
 No usamos `hostNetwork: true` porque eso haría que el pod comparta la red del nodo real, y el puerto 53 en el nodo está ocupado por CoreDNS (el DNS interno del cluster). Con NodePort en el 30053 evitamos ese conflicto por completo y el setup es más limpio: no necesitamos privilegios especiales de red ni deshabilitar CoreDNS.
 
