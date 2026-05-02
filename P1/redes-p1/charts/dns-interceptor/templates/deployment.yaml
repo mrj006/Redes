@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+  {{ if $.Values.annotations }}
+  annotations:
+    {{- toYaml $.Values.annotations | nindent 4 }}
+  {{ end }}
+spec:
+  replicas: {{ $.Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $.Values.nameOverride | default $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Values.nameOverride | default $.Release.Name }}
+    spec:
+      hostNetwork: {{ $.Values.hostNetwork }}
+      dnsPolicy: {{ if $.Values.hostNetwork }}ClusterFirstWithHostNet{{ else }}ClusterFirst{{ end }}
+      containers:
+        - name: {{ $.Values.nameOverride | default $.Release.Name }}
+          image: "{{ $.Values.image.repository }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ $.Values.env.INTERCEPTOR_PORT | int }}
+              protocol: UDP
+              {{- if $.Values.hostNetwork }}
+              hostPort: {{ $.Values.env.INTERCEPTOR_PORT | int }}
+              {{- end }}
+          env:
+            {{- range $key, $val := $.Values.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}

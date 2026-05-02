@@ -1,0 +1,29 @@
+{{- if $.Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  replicas: {{ $.Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $.Values.nameOverride | default $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Values.nameOverride | default $.Release.Name }}
+    spec:
+      containers:
+        - name: {{ $.Values.nameOverride | default $.Release.Name }}
+          image: "{{ $.Values.image.repository }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ $.Values.service.targetPort }}
+              protocol: {{ $.Values.service.protocol }}
+          env:
+            {{- range $key, $val := $.Values.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}
+{{- end }}

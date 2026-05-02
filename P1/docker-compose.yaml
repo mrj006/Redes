@@ -1,0 +1,62 @@
+services:
+  dns-interceptor:
+    build: ./dns-interceptor
+    container_name: dns-interceptor
+    ports:
+      - "53:53/udp"
+    networks:
+      - dns-net
+    environment:
+      - DNS_API_URL=${DNS_API_URL}
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
+      - FIREBASE_API_KEY=${FIREBASE_API_KEY}
+    depends_on:
+      - dns-api
+    restart: unless-stopped
+
+  dns-api:
+    build: ./dns-api
+    container_name: dns-api
+    ports:
+      - "8080:8080"
+    networks:
+      - dns-net
+    environment:
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
+      - FIREBASE_API_KEY=${FIREBASE_API_KEY}
+      - UPSTREAM_DNS=${UPSTREAM_DNS}
+      - PORT=${DNS_API_PORT}
+    restart: unless-stopped
+
+  health-checker:
+    build: ./health-checker
+    container_name: health-checker
+    networks:
+      - dns-net
+    environment:
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
+      - FIREBASE_API_KEY=${FIREBASE_API_KEY}
+      - HEALTH_CHECK_INTERVAL=${HEALTH_CHECK_INTERVAL}
+      - CHECKER_ID=${CHECKER_ID}
+      - CHECKER_LAT=${CHECKER_LAT}
+      - CHECKER_LON=${CHECKER_LON}
+      - CHECKER_COUNTRY=${CHECKER_COUNTRY}
+      - CHECKER_CITY=${CHECKER_CITY}
+    restart: unless-stopped
+
+  dns-ui:
+    build: ./dns-ui
+    container_name: dns-ui
+    ports:
+      - "${DNS_UI_PORT}:3000"
+    networks:
+      - dns-net
+    environment:
+      - REACT_APP_DNS_API_URL=http://localhost:8080
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
+      - FIREBASE_API_KEY=${FIREBASE_API_KEY}
+    restart: unless-stopped
+
+networks:
+  dns-net:
+    driver: bridge

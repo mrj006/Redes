@@ -1,0 +1,34 @@
+namespace: dns-p1
+nameOverride: ""
+replicaCount: 1
+
+image:
+  repository: dns-api:latest
+  pullPolicy: Never
+
+env:
+  FIREBASE_PROJECT_ID: ""
+  FIREBASE_API_KEY: ""
+  UPSTREAM_DNS: "8.8.8.8"
+  PORT: "8080"
+
+service:
+  protocol: TCP
+  port: 8080
+  targetPort: 8080
+  nodePort: 30080
+  type: NodePort
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 8
+  periodSeconds: 5

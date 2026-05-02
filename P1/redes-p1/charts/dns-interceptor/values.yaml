@@ -1,0 +1,21 @@
+namespace: dns-p1
+nameOverride: ""
+replicaCount: 1
+
+image:
+  repository: dns-interceptor:latest
+  pullPolicy: Never
+
+hostNetwork: false
+
+service:
+  enabled: true
+  protocol: UDP
+  port: 53
+  targetPort: 5353
+  nodePort: 30053
+  type: NodePort
+
+env:
+  DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
+  INTERCEPTOR_PORT: "5353"

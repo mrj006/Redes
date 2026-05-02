@@ -1,0 +1,4 @@
+apiVersion: v2
+name: health-checker
+description: Health Checker service implemented in C.
+version: 0.1.0

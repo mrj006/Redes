@@ -1,0 +1,11 @@
+enabled: false
+namespace: dns-p1
+nameOverride: ""
+replicaCount: 1
+
+image:
+  repository: health-checker:latest
+  pullPolicy: Never
+
+env:
+  DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"

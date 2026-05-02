@@ -1,0 +1,4 @@
+apiVersion: v2
+name: dns-interceptor
+description: DNS Interceptor UDP server implemented in C++.
+version: 0.1.0
