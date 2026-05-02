@@ -53,13 +53,21 @@ dns-interceptor:
     INTERCEPTOR_PORT: "5353"
 
 health-checker:
-  enabled: false
+  enabled: true
   nameOverride: health-checker
   namespace: dns-p1
   replicaCount: 1
   image:
     repository: health-checker:latest
     pullPolicy: Never
+  env:
+    DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
+    CHECKER_ID: "checker-k8s-1"
+    CHECKER_LAT: "9.9281"
+    CHECKER_LON: "-84.0907"
+    CHECKER_COUNTRY: "CR"
+    CHECKER_CITY: "San Jose"
+    HEALTH_CHECK_INTERVAL: "60"
 
 dns-ui:
   enabled: false

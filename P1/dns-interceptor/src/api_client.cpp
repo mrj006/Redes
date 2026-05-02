@@ -161,6 +161,79 @@ std::string APIClient::ip_to_country(const std::string& ip) {
     return extract_string(response, "country");
 }
 
+std::vector<CheckerInfo> APIClient::get_checkers() {
+    std::string json = http_get(base_url_ + "/api/checkers");
+    std::vector<CheckerInfo> result;
+    if (json.empty()) return result;
+
+    // {"checkers":[{"checker_id":"...","country":"...","lat":X,"lon":Y},...]}
+    auto arr_pos = json.find("\"checkers\":[");
+    if (arr_pos == std::string::npos) return result;
+    arr_pos += 12;
+
+    size_t cur = arr_pos;
+    while (cur < json.size()) {
+        auto obj_start = json.find('{', cur);
+        if (obj_start == std::string::npos) break;
+        int depth = 0;
+        size_t obj_end = obj_start;
+        for (; obj_end < json.size(); ++obj_end) {
+            if (json[obj_end] == '{') depth++;
+            else if (json[obj_end] == '}') { --depth; if (depth == 0) break; }
+        }
+        std::string entry = json.substr(obj_start, obj_end - obj_start + 1);
+
+        CheckerInfo ci;
+        ci.id      = extract_string(entry, "checker_id");
+        ci.country = extract_string(entry, "country");
+        auto lat_pos = entry.find("\"lat\":");
+        if (lat_pos != std::string::npos) {
+            try { ci.lat = std::stod(entry.substr(lat_pos + 6)); } catch (...) {}
+        }
+        auto lon_pos = entry.find("\"lon\":");
+        if (lon_pos != std::string::npos) {
+            try { ci.lon = std::stod(entry.substr(lon_pos + 6)); } catch (...) {}
+        }
+        if (!ci.id.empty()) result.push_back(ci);
+        cur = obj_end + 1;
+        if (cur < json.size() && json[cur] == ']') break;
+    }
+    return result;
+}
+
+std::map<std::string, double> APIClient::get_ip_latencies(const std::string& ip) {
+    std::string json = http_get(base_url_ + "/api/ip_health?ip=" + ip);
+    std::map<std::string, double> result;
+    if (json.empty()) return result;
+
+    // {"healthy":bool,"votes":{...},"latency_ms":{"checker-1":12.5,...}}
+    auto lat_pos = json.find("\"latency_ms\":{");
+    if (lat_pos == std::string::npos) return result;
+    lat_pos += 14;
+    auto lat_end = json.find('}', lat_pos);
+    if (lat_end == std::string::npos) return result;
+
+    std::string lat_map = json.substr(lat_pos, lat_end - lat_pos);
+    size_t cur = 0;
+    while (cur < lat_map.size()) {
+        auto key_start = lat_map.find('"', cur);
+        if (key_start == std::string::npos) break;
+        key_start++;
+        auto key_end = lat_map.find('"', key_start);
+        if (key_end == std::string::npos) break;
+        std::string key = lat_map.substr(key_start, key_end - key_start);
+        auto colon = lat_map.find(':', key_end);
+        if (colon == std::string::npos) break;
+        double val = 0.0;
+        try { val = std::stod(lat_map.substr(colon + 1)); } catch (...) {}
+        result[key] = val;
+        cur = lat_map.find(',', colon);
+        if (cur == std::string::npos) break;
+        cur++;
+    }
+    return result;
+}
+
 DNSRecord APIClient::parse_record_json(const std::string& json) {
     DNSRecord record;
     record.type = extract_string(json, "type");

@@ -67,6 +67,15 @@ type IPToCountry struct {
 	Lon     float64 `json:"lon"`
 }
 
+// HealthChecker represents a registered health checker instance.
+type HealthChecker struct {
+	CheckerID string  `json:"checker_id"`
+	Lat       float64 `json:"lat"`
+	Lon       float64 `json:"lon"`
+	Country   string  `json:"country"`
+	City      string  `json:"city"`
+}
+
 // NewClient creates a new Firestore client.
 func NewClient(projectID, apiKey string) *Client {
 	return &Client{
@@ -312,6 +321,59 @@ func (c *Client) UpsertChecker(checkerID string, lat, lon float64, country, city
 		return fmt.Errorf("firestore patch status %d: %s", resp.StatusCode, string(b))
 	}
 	return nil
+}
+
+func (c *Client) ListCheckers() ([]*HealthChecker, error) {
+	colURL := fmt.Sprintf("%s/health_checkers?key=%s", c.baseURL, c.apiKey)
+	resp, err := c.httpClient.Get(colURL)
+	if err != nil {
+		return nil, fmt.Errorf("firestore list: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var raw map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode list response: %w", err)
+	}
+
+	var result []*HealthChecker
+	docs, ok := raw["documents"].([]interface{})
+	if !ok {
+		return result, nil
+	}
+	for _, d := range docs {
+		doc, ok := d.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, _ := doc["name"].(string)
+		parts := strings.Split(name, "/")
+		checkerID := parts[len(parts)-1]
+
+		fields, ok := doc["fields"].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		checker := &HealthChecker{CheckerID: checkerID}
+		if v, ok := fields["country"]; ok {
+			checker.Country = stringValue(v)
+		}
+		if v, ok := fields["city"]; ok {
+			checker.City = stringValue(v)
+		}
+		if v, ok := fields["lat"]; ok {
+			if m, ok := v.(map[string]interface{}); ok {
+				checker.Lat, _ = m["doubleValue"].(float64)
+			}
+		}
+		if v, ok := fields["lon"]; ok {
+			if m, ok := v.(map[string]interface{}); ok {
+				checker.Lon, _ = m["doubleValue"].(float64)
+			}
+		}
+		result = append(result, checker)
+	}
+	return result, nil
 }
 
 func (c *Client) ListIPToCountry() ([]*IPToCountry, error) {

@@ -1,4 +1,4 @@
-# Proyecto 1 — DNS API y DNS Interceptor
+# Proyecto 1 — DNS System: DNS API, DNS Interceptor y Health Checker
 
 **Tecnológico de Costa Rica — Redes (IC7602)**
 **Primer Semestre 2026**
@@ -18,6 +18,7 @@
 8. [Pruebas realizadas](#8-pruebas-realizadas)
 9. [Recomendaciones](#9-recomendaciones)
 10. [Conclusiones](#10-conclusiones)
+11. [Health Checker (C)](#11-health-checker-c)
 
 ---
 
@@ -45,6 +46,20 @@ Servidor UDP en C++ que escucha en el puerto 5353 internamente (expuesto como No
 
 Cada paquete UDP se maneja en un thread separado (`std::thread::detach`) para atender múltiples clientes concurrentemente.
 
+El tipo `round-trip` ahora usa latencias reales: el Interceptor consulta los checkers registrados (`GET /api/checkers`), encuentra el más cercano al cliente por coincidencia de país, y selecciona la IP con menor latencia medida por ese checker (`GET /api/ip_health?ip=X`).
+
+### Health Checker (C)
+
+Daemon en GNU C que lee todos los registros DNS via `GET /api/records`, extrae las IPs de cada registro junto con su configuración de health check, realiza las pruebas periódicamente y reporta resultados via `POST /api/ip_health`. Sus responsabilidades son:
+
+- Registrarse al inicio con su ubicación geográfica via `POST /api/checkers`.
+- Realizar health checks **TCP** (conexión con timeout configurable, soporte de retries).
+- Realizar health checks **HTTP** (GET con verificación de código HTTP esperado, soporte de basic auth y path configurable).
+- Medir la latencia de cada check y reportarla junto con el estado healthy/unhealthy.
+- Correr en loop con intervalo configurable via `HEALTH_CHECK_INTERVAL`.
+
+El Health Checker alimenta el sistema de votación de mayoría simple implementado en el DNS API: varias instancias en distintas regiones geográficas votan sobre el estado de cada IP, y el campo `healthy` del documento se actualiza automáticamente.
+
 ---
 
 ## 2. Arquitectura
@@ -55,19 +70,21 @@ DNS Client
     v (UDP/53)
 DNS Interceptor (C++)
     |
-    |-- GET /api/exists?domain=       Verificar si el dominio existe
-    |-- GET /api/record?domain=       Obtener el registro completo
-    |-- GET /api/ip_health?ip=        Verificar si una IP está healthy
-    |-- GET /api/ip_to_country/lookup?ip=  Lookup país por IP
-    |-- POST /api/dns_resolver        Reenviar paquete DNS binario
+    |-- GET /api/exists?domain=           Verificar si el dominio existe
+    |-- GET /api/record?domain=           Obtener el registro completo
+    |-- GET /api/ip_health?ip=            Verificar si una IP está healthy
+    |-- GET /api/ip_to_country/lookup?ip= Lookup país por IP (geo + round-trip)
+    |-- GET /api/checkers                 Obtener checkers y latencias (round-trip)
+    |-- POST /api/dns_resolver            Reenviar paquete DNS binario
     v
 DNS API (Go / Gin) ──────────────────> Firebase Firestore
     ^                                        (dns_records,
     |                                         ip_health,
-    |-- POST /api/ip_health                   health_checkers,
-    |-- POST /api/checkers                    ip_to_country)
+    |-- GET  /api/checkers                    health_checkers,
+    |-- POST /api/ip_health                   ip_to_country)
+    |-- POST /api/checkers
     |
-Health Checker (C)
+Health Checker (C)                         (lee registros, reporta estado/latencias)
     ^
     |-- GET/POST/PUT/DELETE /api/records
     |-- GET/POST/PUT/DELETE /api/ip_to_country
@@ -102,11 +119,13 @@ DNS Interceptor                    DNS API                     8.8.8.8
 | Go | 1.22 | Lenguaje del DNS API |
 | Gin | 1.9.1 | Framework HTTP para las rutas REST |
 | C++ | 17 | Lenguaje del DNS Interceptor |
-| libcurl | 8.14 | Llamadas HTTP desde C++ al DNS API |
+| C | 11 | Lenguaje del Health Checker |
+| libcurl | 8.14 | Llamadas HTTP desde C++ y C al DNS API |
 | GoogleTest | 1.14 | Framework de pruebas unitarias del Interceptor |
-| CMake | 3.16+ | Build system del Interceptor |
+| Unity | 2.5.2 | Framework de pruebas unitarias del Health Checker |
+| CMake | 3.16+ | Build system del Interceptor y del Health Checker |
 | Firebase Firestore | REST API | Almacenamiento de registros DNS |
-| Docker | 24+ | Contenedorización de ambos servicios |
+| Docker | 24+ | Contenedorización de todos los servicios |
 | Kubernetes (kind) | 0.27 | Cluster local para desarrollo y entrega |
 | Helm | 3+ | Orquestación y despliegue del sistema en K8s |
 | Docker Compose | 2+ | Herramienta auxiliar para debug individual de componentes |
@@ -158,11 +177,12 @@ dns-interceptor/
     ├── dns_parser.h/cpp      Bytes UDP crudos → DNSQuestion (dominio, qtype, qclass)
     ├── dns_builder.h/cpp     Construye respuesta DNS A-record válida (RFC 1035)
     ├── api_client.h/cpp      HTTP hacia el DNS API con libcurl, Base64, JSON parsing manual
+    │                         + get_checkers() y get_ip_latencies() para round-trip
     ├── record_selector.h/cpp Lógica de selección de IP por tipo de registro
     └── tests/
         ├── test_dns_parser.cpp    7 pruebas: extracción de dominio, qtype, qclass, buffer overrun
         ├── test_dns_builder.cpp   9 pruebas: QR=1, ANCOUNT=1, IP en RDATA, puntero comprimido
-        └── test_record_selector.cpp  placeholder (compilable)
+        └── test_record_selector.cpp  11 pruebas: single, multi, weight, geo, round-trip
 ```
 
 **Decisiones de diseño del Interceptor:**
@@ -174,6 +194,37 @@ dns-interceptor/
 - El contador de round-robin es `std::atomic<uint64_t>` para evitar race conditions sin mutex.
 - El generador aleatorio de `weight` y `geo` usa `thread_local std::mt19937` para que cada thread tenga su propio estado.
 - Si `ip_is_healthy` no encuentra votos en Firebase (health checker aún no corrió), asume healthy y resuelve igual.
+- El tipo `round-trip` consulta `GET /api/checkers` para encontrar el checker más cercano al cliente por país, luego usa `GET /api/ip_health` para obtener las latencias reales y selecciona la IP con menor latencia desde ese checker.
+
+### Health Checker
+
+```
+health-checker/
+├── CMakeLists.txt            Build: checker_lib + health_checker + tests con Unity
+├── Dockerfile                Build multi-etapa (alpine builder → alpine runtime)
+└── src/
+    ├── main.c                Loop principal: registrar → leer registros → check → reportar → sleep
+    ├── tcp_checker.h/c       Check TCP: POSIX socket no-bloqueante con select() para timeout
+    ├── http_checker.h/c      Check HTTP: libcurl GET, verifica código esperado, soporte basic auth
+    └── api_client.h/c        HTTP hacia el DNS API: api_get_targets(), api_post_ip_health(),
+                              api_register_checker()
+└── tests/
+    ├── CMakeLists.txt        Unity descargado via CMake FetchContent
+    ├── test_tcp_checker.c    3 pruebas: conexión a 8.8.8.8:53, puerto cerrado, latencia -1
+    └── test_http_checker.c   3 pruebas: HTTP google.com, código incorrecto, host inalcanzable
+```
+
+**Variables de entorno del Health Checker:**
+
+| Variable | Requerida | Descripción |
+|---|---|---|
+| `DNS_API_URL` | Sí | URL base del DNS API (ej: `http://dns-api:8080`) |
+| `CHECKER_ID` | Sí | Identificador único de esta instancia |
+| `CHECKER_COUNTRY` | Sí | Código de país ISO 3166-1 (ej: `CR`) |
+| `CHECKER_CITY` | Sí | Ciudad (ej: `San Jose`) |
+| `CHECKER_LAT` | No | Latitud geográfica (default: `0.0`) |
+| `CHECKER_LON` | No | Longitud geográfica (default: `0.0`) |
+| `HEALTH_CHECK_INTERVAL` | No | Segundos entre ciclos de check (default: `60`) |
 
 ---
 
@@ -210,6 +261,7 @@ El archivo `kind-cluster.yaml` mapea el puerto UDP 30053 (DNS Interceptor) y TCP
 ```bash
 docker build -t dns-api:latest ./dns-api/
 docker build -t dns-interceptor:latest ./dns-interceptor/
+docker build -t health-checker:latest ./health-checker/
 ```
 
 ### Paso 4: Cargar las imágenes en el cluster
@@ -219,6 +271,7 @@ kind no tiene acceso al registry local de Docker; las imágenes deben cargarse e
 ```bash
 kind load docker-image dns-api:latest --name redes-p1
 kind load docker-image dns-interceptor:latest --name redes-p1
+kind load docker-image health-checker:latest --name redes-p1
 ```
 
 ### Paso 5: Desplegar con Helm
@@ -227,7 +280,7 @@ kind load docker-image dns-interceptor:latest --name redes-p1
 helm install redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8"
 ```
 
-Helm crea el namespace `dns-p1`, despliega el DNS API en NodePort 30080 y el DNS Interceptor en NodePort 30053 UDP.
+Helm crea el namespace `dns-p1`, despliega el DNS API en NodePort 30080, el DNS Interceptor en NodePort 30053 UDP y el Health Checker.
 
 ### Paso 6: Verificar que los pods están corriendo
 
@@ -236,6 +289,7 @@ kubectl get pods -n dns-p1
 # Esperado (esperar ~15 segundos):
 # dns-api-xxx           1/1 Running
 # dns-interceptor-xxx   1/1 Running
+# health-checker-xxx    1/1 Running
 
 kubectl get svc -n dns-p1
 # dns-api           NodePort   ...  8080:30080/TCP
@@ -277,6 +331,13 @@ kind delete cluster --name redes-p1
 | `PORT` | DNS API | `8080` |
 | `DNS_API_URL` | DNS Interceptor | `http://dns-api.dns-p1.svc.cluster.local:8080` |
 | `INTERCEPTOR_PORT` | DNS Interceptor | `5353` (NodePort 30053 lo expone al exterior) |
+| `DNS_API_URL` | Health Checker | `http://dns-api.dns-p1.svc.cluster.local:8080` |
+| `CHECKER_ID` | Health Checker | `checker-k8s-1` |
+| `CHECKER_COUNTRY` | Health Checker | `CR` |
+| `CHECKER_CITY` | Health Checker | `San Jose` |
+| `CHECKER_LAT` | Health Checker | `9.9281` |
+| `CHECKER_LON` | Health Checker | `-84.0907` |
+| `HEALTH_CHECK_INTERVAL` | Health Checker | `60` (segundos) |
 
 ---
 
@@ -333,6 +394,7 @@ curl -X POST http://localhost:30080/api/dns_resolver \
 |---|---|---|
 | POST | `/api/ip_health` | Registra el resultado de un health check para una IP |
 | POST | `/api/checkers` | Registra o actualiza la ubicación de un checker |
+| GET | `/api/checkers` | Lista todos los checkers registrados (usado por el Interceptor para round-trip) |
 
 **Ejemplo — POST /api/ip_health:**
 ```bash
@@ -412,7 +474,7 @@ curl -X DELETE http://localhost:30080/api/ip_to_country/10.0.0.0~8
 
 ## 8. Pruebas realizadas
 
-El sistema cuenta con **44 pruebas** en total: 27 del DNS API (Go) y 17 del DNS Interceptor (C++), más pruebas de integración end-to-end con tráfico DNS real.
+El sistema cuenta con **56 pruebas** en total: 27 del DNS API (Go), 27 del DNS Interceptor (C++, incluyendo 11 de record selector) y 6 del Health Checker (C), más pruebas de integración end-to-end con tráfico DNS real.
 
 ### Correr todas las pruebas
 
@@ -554,7 +616,7 @@ docker run --rm --network host \
 
 ### Pruebas del DNS Interceptor (C++ / GoogleTest)
 
-El Interceptor tiene 17 pruebas unitarias que verifican la corrección binaria del parser y el builder a nivel de bytes.
+El Interceptor tiene 27 pruebas unitarias: 7 del parser DNS, 9 del builder DNS y 11 del selector de IPs (record_selector).
 
 #### Correr las pruebas del Interceptor
 
@@ -568,7 +630,7 @@ docker run --rm dns-interceptor:test sh -c \
 **Salida esperada:**
 
 ```
-[==========] Running 17 tests from 3 test suites.
+[==========] Running 27 tests from 3 test suites.
 [----------] 7 tests from DNSParser
 [ RUN      ] DNSParser.ExtractsDomainSingleTestLocal       [OK]
 [ RUN      ] DNSParser.ExtractsQTypeA                      [OK]
@@ -587,7 +649,19 @@ docker run --rm dns-interceptor:test sh -c \
 [ RUN      ] DNSBuilderTest.RDATAContainsCorrectIP         [OK]
 [ RUN      ] DNSBuilderTest.AnswerPointerIsCompressed      [OK]
 [ RUN      ] DNSBuilderTest.RDLengthIsFour                 [OK]
-[  PASSED  ] 17 tests.
+[----------] 11 tests from RecordSelector
+[ RUN      ] RecordSelector.SingleReturnsIp                [OK]
+[ RUN      ] RecordSelector.SingleReturnsEmptyWhenNoIp     [OK]
+[ RUN      ] RecordSelector.MultiRoundRobin                [OK]
+[ RUN      ] RecordSelector.MultiReturnsEmptyOnEmptyList   [OK]
+[ RUN      ] RecordSelector.WeightAlwaysReturnsOne         [OK]
+[ RUN      ] RecordSelector.WeightRespectsDistribution     [OK]
+[ RUN      ] RecordSelector.GeoMatchesCountry              [OK]
+[ RUN      ] RecordSelector.GeoFallsBackToDefault          [OK]
+[ RUN      ] RecordSelector.GeoFallsBackToAnyIpWhenNoMatch [OK]
+[ RUN      ] RecordSelector.RoundTripFallsBackToFirstIpWithoutApi [OK]
+[ RUN      ] RecordSelector.RoundTripReturnsEmptyOnEmptyList [OK]
+[  PASSED  ] 27 tests.
 ```
 
 #### Detalle de pruebas del parser (DNSParser)
@@ -615,6 +689,69 @@ docker run --rm dns-interceptor:test sh -c \
 | `AnswerPointerIsCompressed` | Primeros 2 bytes del Answer RR son `0xC0 0x0C` |
 | `RDLengthIsFour` | Campo RDLENGTH es 4 bytes (IPv4) |
 | `RDATAContainsCorrectIP` | Bytes finales son `10, 0, 0, 1` |
+
+#### Detalle de pruebas del selector (RecordSelector)
+
+| Prueba | Qué verifica |
+|---|---|
+| `SingleReturnsIp` | Tipo `single` retorna la IP configurada |
+| `SingleReturnsEmptyWhenNoIp` | IP vacía en `single` → retorna `""` |
+| `MultiRoundRobin` | 9 llamadas distribuyen equitativamente entre 3 IPs (3 cada una) |
+| `MultiReturnsEmptyOnEmptyList` | Lista vacía → retorna `""` |
+| `WeightAlwaysReturnsOne` | Con una sola IP al 100%, siempre la retorna |
+| `WeightRespectsDistribution` | 1000 llamadas: IP con peso 90 aparece >750 veces |
+| `GeoMatchesCountry` | Registro con entradas CR/US → cliente CR recibe IP de CR |
+| `GeoFallsBackToDefault` | Si no hay match de país pero hay `default`, retorna la IP default |
+| `GeoFallsBackToAnyIpWhenNoMatch` | Sin default ni match → retorna la primera IP disponible |
+| `RoundTripFallsBackToFirstIpWithoutApi` | Sin APIClient (nullptr) → retorna la primera IP |
+| `RoundTripReturnsEmptyOnEmptyList` | Lista vacía sin API → retorna `""` |
+
+---
+
+### Pruebas del Health Checker (C / Unity)
+
+El Health Checker tiene 6 pruebas unitarias que verifican el comportamiento de los checkers TCP y HTTP.
+
+#### Correr las pruebas del Health Checker
+
+```bash
+cd P1
+docker build --target builder -t health-checker:test ./health-checker
+docker run --rm health-checker:test sh -c \
+  "cmake --build build --target checker_tests -j\$(nproc) 2>/dev/null && ./build/tests/checker_tests"
+```
+
+**Salida esperada:**
+
+```
+Unity test run 1 of 1
+...test_tcp_connects_to_google_dns
+test_tcp_fails_on_closed_port
+test_tcp_reports_negative_latency_on_failure
+test_http_succeeds_for_google
+test_http_fails_for_wrong_expected_code
+test_http_fails_on_unreachable_host
+
+-----------------------
+6 Tests 0 Failures 0 Ignored
+OK
+```
+
+#### Detalle de pruebas TCP (test_tcp_checker.c)
+
+| Prueba | Qué verifica |
+|---|---|
+| `test_tcp_connects_to_google_dns` | Conexión TCP a `8.8.8.8:53` retorna `reachable=true` y `latency_ms >= 0` |
+| `test_tcp_fails_on_closed_port` | Conexión a `127.0.0.1:19999` (puerto cerrado) retorna `reachable=false` |
+| `test_tcp_reports_negative_latency_on_failure` | Cuando la conexión falla, `latency_ms` es -1 |
+
+#### Detalle de pruebas HTTP (test_http_checker.c)
+
+| Prueba | Qué verifica |
+|---|---|
+| `test_http_succeeds_for_google` | GET a `http://google.com/` con códigos esperados `{200, 301, 302}` → `reachable=true` |
+| `test_http_fails_for_wrong_expected_code` | Mismo host pero código esperado `{999}` → `reachable=false` |
+| `test_http_fails_on_unreachable_host` | GET a `http://192.0.2.1/` (host no enrutable) → `reachable=false`, `latency_ms=-1` |
 
 ---
 
@@ -782,3 +919,128 @@ curl "http://localhost:30080/api/exists?domain=prueba.manual.local"
 15. **Las pruebas unitarias del Interceptor usan bytes hardcodeados de paquetes DNS reales.** Esto garantiza que el parser funciona contra el formato exacto que `nslookup` y `dig` generan, no contra una representación simplificada. El builder se verifica con un decodificador Python independiente que confirma la validez RFC 1035 de los bytes generados.
 
 16. **La separación entre `dns_lib` (librería) y `dns_interceptor` (binario) en CMake permite que los tests linkeen directamente contra el código sin recompilar.** GoogleTest se descarga automáticamente con `FetchContent` en el build de Docker, sin requerir instalación previa en el sistema.
+
+17. **El Health Checker habla con el DNS API, no con Firebase directamente.** Aunque el enunciado describe que el HC lee de Firebase, la arquitectura real del proyecto usa el DNS API como capa de abstracción. Esto evita duplicar la serialización de Firestore en C y mantiene Firebase oculto detrás del API.
+
+18. **C con sockets POSIX no-bloqueantes (`O_NONBLOCK` + `select()`) es la técnica correcta para implementar timeouts en conexiones TCP.** La alternativa (`SO_RCVTIMEO` / `SO_SNDTIMEO`) tiene comportamiento diferente entre sistemas operativos. `select()` es POSIX estándar y comportamiento predecible.
+
+19. **Unity via CMake FetchContent evita incluir el framework en el repositorio.** Unity v2.5.2 se descarga durante el build del contenedor Docker, manteniendo el repo limpio sin sacrificar reproducibilidad.
+
+---
+
+## 11. Health Checker (C)
+
+### Descripción
+
+El Health Checker es un daemon escrito en GNU C11 que realiza monitoreo periódico de las IPs registradas en el sistema DNS. Su ciclo de operación es:
+
+1. Al arrancar, leer variables de entorno y registrarse en el DNS API con su ubicación geográfica (`POST /api/checkers`).
+2. En loop infinito:
+   a. Obtener todos los registros DNS via `GET /api/records`.
+   b. Extraer las IPs únicas con su configuración de health check (`health_check.type`, `health_check.timeout`, `health_check.retries`, etc.).
+   c. Para cada IP, ejecutar el check correspondiente (TCP o HTTP) con el número de reintentos configurado.
+   d. Reportar el resultado + latencia medida via `POST /api/ip_health`.
+   e. Dormir `HEALTH_CHECK_INTERVAL` segundos.
+
+### Arquitectura interna
+
+```
+main.c
+  ├── api_client.c   GET /api/records, POST /api/ip_health, POST /api/checkers
+  ├── tcp_checker.c  POSIX socket no-bloqueante + select() para timeout
+  └── http_checker.c libcurl GET con verificación de código y soporte basic auth
+```
+
+### Tipos de health check soportados
+
+**TCP:**
+```json
+{
+  "type": "tcp",
+  "interval": 30,
+  "timeout": 5,
+  "retries": 3,
+  "port": 80
+}
+```
+Abre una conexión TCP al host:puerto con timeout. Si `port` no está especificado, usa 80.
+
+**HTTP:**
+```json
+{
+  "type": "http",
+  "interval": 30,
+  "timeout": 5,
+  "retries": 3,
+  "path": "/health",
+  "expected_codes": [200, 204],
+  "basic_auth": {"username": "user", "password": "pass"}
+}
+```
+Realiza un GET HTTP al host con el path configurado. Verifica que el código de respuesta esté en `expected_codes`. Soporte opcional de autenticación básica via `CURLOPT_USERPWD`.
+
+### Protocolo con el DNS API
+
+El HC usa el siguiente contrato:
+
+**Registrarse al inicio:**
+```bash
+POST /api/checkers
+{"checker_id":"checker-k8s-1","lat":9.9281,"lon":-84.0907,"country":"CR","city":"San Jose"}
+# → {"ok":true}
+```
+
+**Obtener IPs a chequear:**
+```bash
+GET /api/records
+# → {"records":[{"domain":"srv.local","type":"single","ip":"10.1.0.1","health_check":{"type":"tcp",...}},...]}
+```
+
+**Reportar resultado:**
+```bash
+POST /api/ip_health
+{"ip":"10.1.0.1","checker_id":"checker-k8s-1","healthy":true,"latency_ms":12.5}
+# → {"ok":true}
+```
+
+### Votación de mayoría
+
+El DNS API implementa votación de mayoría simple para determinar si una IP está healthy:
+
+- Cada instancia del HC vota de forma independiente.
+- Los votos se almacenan en `ip_health/{ip}.votes = {"checker-1": true, "checker-2": false, ...}`.
+- La mayoría determina el campo `healthy`: si más de la mitad votan `true`, la IP se considera healthy.
+- El Interceptor consulta este campo antes de responder una query DNS.
+
+Si el HC aún no ha corrido (no hay votos), el Interceptor asume que la IP está healthy (fail-open).
+
+### Despliegue en Kubernetes
+
+El Health Checker se despliega como un `Deployment` con `replicaCount: 1` en el namespace `dns-p1`. La imagen se construye con Docker multi-stage para mantener el tamaño pequeño:
+
+```bash
+# Construir
+docker build -t health-checker:latest ./health-checker
+
+# Cargar en kind
+kind load docker-image health-checker:latest --name redes-p1
+
+# Verificar
+kubectl get pods -n dns-p1 -l app=health-checker
+kubectl logs -n dns-p1 -l app=health-checker -f
+```
+
+**Logs esperados al inicio:**
+```
+[HC] registrando checker-k8s-1 en http://dns-api.dns-p1.svc.cluster.local:8080
+[HC] checker registrado OK
+[HC] ciclo: obteniendo registros...
+[HC] 5 registros, 7 IPs únicas
+[HC] check TCP 10.0.0.1:80 → healthy=1 latencia=4ms
+[HC] check HTTP http://10.0.0.2/health → healthy=1 latencia=12ms
+[HC] resultados reportados. durmiendo 60s...
+```
+
+### Pruebas
+
+Ver la sección [Pruebas del Health Checker (C / Unity)](#pruebas-del-health-checker-c--unity) en §8.

@@ -40,18 +40,47 @@ static std::string pick_geo(const std::vector<GeoEntry>& geo_ips, const std::str
     return "";
 }
 
-static std::string pick_round_trip(const std::vector<std::string>& ips, APIClient* api) {
+static std::string pick_round_trip(const std::vector<std::string>& ips,
+                                    APIClient* api,
+                                    const ClientContext& ctx) {
     if (ips.empty()) return "";
+    if (!api) return ips.front();
 
-    // With health checker: return first healthy IP (lowest latency is tracked by health checker).
-    // Without health checker (api == nullptr or no votes): return first IP as fallback.
-    if (api) {
-        for (const auto& ip : ips) {
-            if (api->ip_is_healthy(ip)) return ip;
+    // 1. Encontrar el checker más cercano al cliente por coincidencia de país.
+    auto checkers = api->get_checkers();
+    std::string best_checker_id;
+    for (const auto& c : checkers) {
+        if (c.country == ctx.country && !c.id.empty()) {
+            best_checker_id = c.id;
+            break;
+        }
+    }
+    // Fallback: primer checker disponible.
+    if (best_checker_id.empty() && !checkers.empty())
+        best_checker_id = checkers[0].id;
+
+    // 2. Seleccionar la IP healthy con menor latencia medida por ese checker.
+    std::string best_ip;
+    double best_latency = 1e18;
+    for (const auto& ip : ips) {
+        if (!api->ip_is_healthy(ip)) continue;
+        if (!best_checker_id.empty()) {
+            auto latencies = api->get_ip_latencies(ip);
+            auto it = latencies.find(best_checker_id);
+            if (it != latencies.end() && it->second < best_latency) {
+                best_latency = it->second;
+                best_ip      = ip;
+            }
         }
     }
 
-    return ips.front();
+    // Fallback: primera IP healthy sin importar latencia.
+    if (best_ip.empty()) {
+        for (const auto& ip : ips)
+            if (api->ip_is_healthy(ip)) return ip;
+        return ips.front();
+    }
+    return best_ip;
 }
 
 std::string select_ip(DNSRecord& record, const ClientContext& ctx, APIClient* api) {
@@ -74,7 +103,7 @@ std::string select_ip(DNSRecord& record, const ClientContext& ctx, APIClient* ap
     }
 
     if (record.type == "round-trip") {
-        return pick_round_trip(record.ips, api);
+        return pick_round_trip(record.ips, api, ctx);
     }
 
     return record.ip;

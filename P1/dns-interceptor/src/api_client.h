@@ -1,5 +1,6 @@
 #pragma once
 #include "dns_packet.h"
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,6 +14,11 @@ public:
     bool                     ip_is_healthy(const std::string& ip);
     std::string              ip_to_country(const std::string& ip);
     std::vector<uint8_t>     forward_dns_packet(const std::vector<uint8_t>& pkt);
+
+    // Retorna todos los health checkers registrados (para selección round-trip).
+    std::vector<CheckerInfo>      get_checkers();
+    // Retorna el mapa latency_ms para una IP: checker_id -> latencia en ms.
+    std::map<std::string, double> get_ip_latencies(const std::string& ip);
 
 private:
     std::string base_url_;

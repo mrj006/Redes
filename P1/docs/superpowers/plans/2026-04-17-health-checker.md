@@ -2,11 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implementar el daemon en C que lee registros de Firebase, realiza health checks TCP y HTTP periódicamente, y actualiza el estado `healthy`/`unhealthy` de cada IP junto con la latencia medida.
+**Goal:** Implementar el daemon en C que lee registros DNS, realiza health checks TCP y HTTP periódicamente, y actualiza el estado `healthy`/`unhealthy` de cada IP junto con la latencia medida.
 
-**Architecture:** Loop principal: leer registros de Firebase vía REST API → extraer IPs únicas → realizar health checks (TCP con `connect()`, HTTP con libcurl) → escribir resultados en `ip_health/{ip}` en Firebase. Máximo 30 checks/minuto por instancia. Cada instancia tiene una ubicación geográfica inyectada por env vars.
+**Architecture:** Loop principal: leer registros vía `GET /api/records` del DNS API → extraer IPs únicas → realizar health checks (TCP con `connect()`, HTTP con libcurl) → reportar resultados via `POST /api/ip_health`. Cada instancia se registra al inicio via `POST /api/checkers` con su ubicación geográfica.
 
-**Tech Stack:** C11, libcurl (HTTP checks + Firebase REST), POSIX sockets (TCP checks), Unity Test Framework (unit tests), CMake.
+**Decisión arquitectural:** El HC se comunica con el **DNS API** (no directamente con Firebase). Esto es consistente con el diagrama del enunciado y evita duplicar la lógica de serialización Firestore en C.
+
+**Tech Stack:** C11, libcurl (HTTP checks + llamadas al DNS API), POSIX sockets (TCP checks), Unity Test Framework via CMake FetchContent (unit tests), CMake.
+
+**Estado:** ✅ IMPLEMENTADO (2026-05-02)
 
 ---
 
@@ -14,22 +18,20 @@
 
 ```
 P1/health-checker/
-├── Dockerfile                   # MODIFICAR
-├── CMakeLists.txt               # CREAR
+├── Dockerfile                   # ✅ IMPLEMENTADO — multi-stage alpine
+├── CMakeLists.txt               # ✅ IMPLEMENTADO
 ├── src/
-│   ├── main.c                   # CREAR — loop principal
-│   ├── firebase_client.c        # CREAR — lectura/escritura Firebase REST
-│   ├── firebase_client.h
-│   ├── tcp_checker.c            # CREAR — health check TCP
+│   ├── main.c                   # ✅ IMPLEMENTADO — loop principal + registro
+│   ├── api_client.c             # ✅ IMPLEMENTADO — habla con DNS API (no Firebase directo)
+│   ├── api_client.h
+│   ├── tcp_checker.c            # ✅ IMPLEMENTADO — POSIX select() con timeout
 │   ├── tcp_checker.h
-│   ├── http_checker.c           # CREAR — health check HTTP con libcurl
+│   ├── http_checker.c           # ✅ IMPLEMENTADO — libcurl con basic auth
 │   └── http_checker.h
 └── tests/
-    ├── CMakeLists.txt           # CREAR
-    ├── unity.c                  # CREAR (Unity test framework, single file)
-    ├── unity.h
-    ├── test_tcp_checker.c       # CREAR
-    └── test_http_checker.c      # CREAR
+    ├── CMakeLists.txt           # ✅ IMPLEMENTADO — Unity via CMake FetchContent
+    ├── test_tcp_checker.c       # ✅ IMPLEMENTADO — 3 tests
+    └── test_http_checker.c      # ✅ IMPLEMENTADO — 3 tests
 ```
 
 ---

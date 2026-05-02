@@ -32,3 +32,16 @@ func NewCheckersHandler(projectID, apiKey string) gin.HandlerFunc {
 		ctx.JSON(http.StatusOK, gin.H{"ok": true})
 	}
 }
+
+func NewListCheckersHandler(projectID, apiKey string) gin.HandlerFunc {
+	client := firebase.NewClient(projectID, apiKey)
+	return func(ctx *gin.Context) {
+		checkers, err := client.ListCheckers()
+		if err != nil {
+			log.Printf("ListCheckers error: %v", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "no fue posible listar los checkers"})
+			return
+		}
+		ctx.JSON(http.StatusOK, gin.H{"checkers": checkers})
+	}
+}

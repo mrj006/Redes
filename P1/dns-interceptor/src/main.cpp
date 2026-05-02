@@ -35,10 +35,10 @@ static void handle_packet(
                 auto record = api.get_dns_record(question.domain);
                 if (record) {
                     ClientContext ctx{ client_ip, "" };
-                    if (record->type == "geo") {
+                    if (record->type == "geo" || record->type == "round-trip") {
                         ctx.country = api.ip_to_country(client_ip);
-                        fprintf(stdout, "[geo]   cliente %s → país=%s\n",
-                                client_ip, ctx.country.c_str());
+                        fprintf(stdout, "[%s] cliente %s → país=%s\n",
+                                record->type.c_str(), client_ip, ctx.country.c_str());
                     }
                     std::string ip = select_ip(*record, ctx, &api);
                     if (!ip.empty() && api.ip_is_healthy(ip)) {

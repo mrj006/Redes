@@ -662,9 +662,13 @@ std::string select_ip(DNSRecord& record, const ClientContext& ctx) {
         return select_by_geo(record.geo_ips, ctx.country);
     }
     if (record.type == "round-trip") {
-        // Sin datos de latencia disponibles en este contexto → round-robin
-        // La latencia real viene del Health Checker via Firebase
-        return select_round_robin(record.ips);
+        // IMPLEMENTACIÓN REAL (2026-05-02):
+        // 1. Obtener checkers via GET /api/checkers
+        // 2. Encontrar el checker más cercano al cliente por country match
+        // 3. Para cada IP, obtener latencia via GET /api/ip_health?ip=X
+        // 4. Retornar la IP healthy con menor latencia desde ese checker
+        // Ver: pick_round_trip() en record_selector.cpp + get_checkers()/get_ip_latencies() en api_client.cpp
+        return pick_round_trip(record.ips, api, ctx);
     }
     return "";
 }

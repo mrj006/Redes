@@ -84,7 +84,7 @@ P1/
 │       ├── base/               ← crea el namespace dns-p1 en K8s
 │       ├── dns-api/            ← subchart del DNS API
 │       ├── dns-interceptor/    ← subchart del interceptor
-│       ├── health-checker/     ← stub (habilitar cuando esté listo)
+│       ├── health-checker/     ← habilitado, imagen health-checker:latest
 │       └── dns-ui/             ← stub (habilitar cuando esté listo)
 ├── dns-api/                    ← código Go del DNS API
 │   ├── Dockerfile
@@ -99,7 +99,14 @@ P1/
 │       ├── dns_builder.cpp/h   ← construye respuesta DNS binaria
 │       ├── api_client.cpp/h    ← llama al DNS API con libcurl
 │       └── record_selector.cpp/h ← lógica de los 5 tipos
-├── health-checker/             ← código C (compañero)
+├── health-checker/             ← código C (daemon de monitoreo)
+│   ├── Dockerfile
+│   ├── CMakeLists.txt
+│   └── src/
+│       ├── main.c
+│       ├── tcp_checker.c/h     ← check TCP con socket POSIX no-bloqueante
+│       ├── http_checker.c/h    ← check HTTP con libcurl y basic auth
+│       └── api_client.c/h      ← llama al DNS API para registrarse y reportar
 ├── dns-ui/                     ← código React (compañero)
 ├── firebase/
 │   └── seed.py                 ← script para cargar datos de prueba en Firebase
@@ -273,6 +280,7 @@ kubectl cluster-info --context kind-redes-p1
 ```bash
 docker build -t dns-api:latest ./dns-api/
 docker build -t dns-interceptor:latest ./dns-interceptor/
+docker build -t health-checker:latest ./health-checker/
 ```
 
 **Salida esperada:**
@@ -283,10 +291,9 @@ docker build -t dns-interceptor:latest ./dns-interceptor/
  => naming to dns-api:latest
 ```
 
-Para servicios de compañeros (cuando estén listos):
+Para la DNS UI (cuando esté lista):
 
 ```bash
-docker build -t health-checker:latest ./health-checker/
 docker build -t dns-ui:latest ./dns-ui/
 ```
 
@@ -297,17 +304,18 @@ A diferencia de Docker Desktop, kind necesita que las imágenes se carguen expl�
 ```bash
 kind load docker-image dns-api:latest --name redes-p1
 kind load docker-image dns-interceptor:latest --name redes-p1
+kind load docker-image health-checker:latest --name redes-p1
 ```
 
 **Salida esperada:**
 ```
 Image: "dns-api:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
 Image: "dns-interceptor:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
+Image: "health-checker:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
 ```
 
-Para compañeros:
+Para la DNS UI:
 ```bash
-kind load docker-image health-checker:latest --name redes-p1
 kind load docker-image dns-ui:latest --name redes-p1
 ```
 
@@ -323,6 +331,7 @@ helm install redes-p1 redes-p1/ --namespace dns-p1 --create-namespace --set "dns
 - Crea el namespace `dns-p1` en Kubernetes.
 - Despliega el DNS API con un Service NodePort en el puerto 30080.
 - Despliega el DNS Interceptor con un Service NodePort en el puerto 30053 UDP.
+- Despliega el Health Checker como daemon de monitoreo (registra la instancia en `POST /api/checkers` y reporta salud de IPs periódicamente).
 
 **Salida esperada:**
 ```
@@ -344,6 +353,7 @@ kubectl get pods -n dns-p1
 NAME                               READY   STATUS    RESTARTS   AGE
 dns-api-8467cc5c47-4sd9w           1/1     Running   0          20s
 dns-interceptor-688448c575-5p946   1/1     Running   0          20s
+health-checker-7c9f64d8b-x2p7k     1/1     Running   0          20s
 ```
 
 `1/1 Running` = el pod está saludable. Si ves `CrashLoopBackOff`:
@@ -351,6 +361,7 @@ dns-interceptor-688448c575-5p946   1/1     Running   0          20s
 ```bash
 kubectl logs -n dns-p1 -l app=dns-interceptor
 kubectl logs -n dns-p1 -l app=dns-api
+kubectl logs -n dns-p1 -l app=health-checker
 ```
 
 Ver servicios:
@@ -647,58 +658,62 @@ curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: applicatio
 
 ## 8. Integrar tu componente al sistema
 
-### Para el compañero del Health Checker
+### Verificar el Health Checker en el cluster
 
-Tu servicio necesita:
-
-1. **Registrarse con su ubicación** al arrancar:
+El Health Checker ya está implementado y habilitado en el chart. Para verificar que está funcionando:
 
 ```bash
-curl -X POST http://dns-api:8080/api/checkers \
-  -H "Content-Type: application/json" \
-  -d '{
-    "checker_id": "checker-cr-1",
-    "lat": 9.9281,
-    "lon": -84.0907,
-    "country": "CR",
-    "city": "San Jose"
-  }'
-# Respuesta: {"ok":true}
+# Ver logs del HC al arrancar
+kubectl logs -n dns-p1 -l app=health-checker -f
+# Esperado:
+# [HC] registrando checker-k8s-1 en http://dns-api.dns-p1.svc.cluster.local:8080
+# [HC] checker registrado OK
+# [HC] ciclo: obteniendo registros...
+# [HC] check TCP 10.0.0.1:80 → healthy=1 latencia=4ms
+# [HC] resultados reportados. durmiendo 60s...
+
+# Verificar que el checker está registrado en Firebase
+curl "http://localhost:30080/api/checkers"
+# {"checkers":[{"checker_id":"checker-k8s-1","lat":9.9281,"lon":-84.0907,"country":"CR","city":"San Jose"}]}
+
+# Verificar que el HC está actualizando ip_health
+curl "http://localhost:30080/api/ip_health?ip=10.0.0.1"
+# {"healthy":true,"votes":{"checker-k8s-1":true},"latency_ms":{"checker-k8s-1":4.2}}
 ```
 
-2. **Reportar el resultado de cada health check:**
+**Prueba de integración — round-trip con latencias reales:**
 
 ```bash
-curl -X POST http://dns-api:8080/api/ip_health \
-  -H "Content-Type: application/json" \
-  -d '{
-    "ip": "10.0.0.1",
-    "checker_id": "checker-cr-1",
-    "healthy": true,
-    "latency_ms": 12.5
-  }'
-# Respuesta: {"ok":true}
+# 1. Asegurar que el HC corrió al menos un ciclo (ver logs)
+# 2. Consultar un dominio round-trip
+nslookup round-trip.test.local 127.0.0.1
+# El interceptor usa la latencia medida por checker-k8s-1 para elegir la IP
+
+# 3. Ver en los logs del interceptor la decisión
+kubectl logs -n dns-p1 -l app=dns-interceptor --since=2m | grep round-trip
+# [round-trip] cliente 10.244.0.1 → país=CR
+# [local] round-trip.test.local → 10.0.0.8 (tipo=round-trip)
 ```
 
-**¿Qué hace el DNS API con esto?**
-Guarda el voto en Firebase. Cuando hay múltiples checkers, usa mayoría simple para decidir si la IP está healthy. La latencia se usa para el tipo `round-trip`.
-
-La variable de entorno `DNS_API_URL` te da la URL del API. En Docker Compose es `http://dns-api:8080`. En K8s es `http://dns-api.dns-p1.svc.cluster.local:8080`.
-
-**Para habilitar tu subchart en K8s:**
+**Prueba unitaria del Health Checker:**
 
 ```bash
-# Construir tu imagen
-docker build -t health-checker:latest ./health-checker/
-
-# Cargar en el cluster kind
-kind load docker-image health-checker:latest --name redes-p1
-
-# Actualizar el chart habilitando el health-checker
-helm upgrade redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" --set health-checker.enabled=true --set health-checker.image.repository=health-checker:latest
+docker build --target builder -t health-checker:test ./health-checker
+docker run --rm health-checker:test sh -c \
+  "cmake --build build --target checker_tests -j\$(nproc) 2>/dev/null && ./build/tests/checker_tests"
+# Esperado: 6 Tests 0 Failures 0 Ignored OK
 ```
 
-El archivo `P1/redes-p1/charts/health-checker/values.yaml` tiene los parámetros que podés ajustar (variables de entorno, número de réplicas, etc.).
+**Ajustar configuración del HC (opcional):**
+
+El archivo `P1/redes-p1/charts/health-checker/values.yaml` tiene los parámetros configurables. Para aplicar cambios:
+
+```bash
+helm upgrade redes-p1 redes-p1/ \
+  --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" \
+  --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" \
+  --set "health-checker.env.HEALTH_CHECK_INTERVAL=30"
+```
 
 ### Para el compañero de la DNS UI
 
@@ -840,6 +855,19 @@ curl -X POST http://localhost:30080/api/checkers \
   }'
 # {"ok":true}
 ```
+
+#### Listar todos los checkers registrados
+
+```
+GET /api/checkers
+```
+
+```bash
+curl "http://localhost:30080/api/checkers"
+# {"checkers":[{"checker_id":"checker-k8s-1","lat":9.9281,"lon":-84.0907,"country":"CR","city":"San Jose"}]}
+```
+
+Usado por el DNS Interceptor para el tipo `round-trip`: encuentra el checker más cercano al cliente (por país) y consulta la latencia que ese checker midió para cada IP candidata.
 
 ---
 
@@ -1103,6 +1131,21 @@ El interceptor no hace UDP hacia 8.8.8.8 directamente porque:
 2. El API puede cachear, hacer retry, o cambiar el upstream DNS sin tocar el interceptor.
 3. El interceptor no necesita manejar dos protocolos (UDP cliente + UDP servidor).
 
-### ¿Por qué el Helm chart tiene stubs para health-checker y dns-ui con `enabled: false`?
+### ¿Por qué el Helm chart tiene `enabled: false` para dns-ui?
 
-Para que el chart padre sea completo desde el inicio. Cuando el compañero termine su componente, solo necesita cambiar `enabled: true` y apuntar a su imagen. Sin los stubs, habría que modificar el `Chart.yaml` del chart padre más tarde, lo que podría causar conflictos de merge en el repositorio compartido.
+Para que el chart padre sea completo desde el inicio. Cuando el compañero de la DNS UI termine su componente, solo necesita cambiar `dns-ui.enabled: true` y apuntar a su imagen. El Health Checker ya está habilitado con `enabled: true` en `values.yaml` ya que su implementación está completa.
+
+### ¿Cómo funciona el round-trip con el Health Checker?
+
+El DNS Interceptor, al recibir una query para un dominio `round-trip`:
+1. Hace `GET /api/ip_to_country/lookup?ip=<client_ip>` para obtener el país del cliente.
+2. Hace `GET /api/checkers` para obtener todos los Health Checkers registrados.
+3. Encuentra el checker cuyo `country` coincide con el del cliente (o el primero disponible si no hay match).
+4. Para cada IP candidata del registro, hace `GET /api/ip_health?ip=<ip>` y extrae la latencia medida por ese checker.
+5. Devuelve la IP con la menor latencia desde ese checker geográfico.
+
+Si el Health Checker aún no ha corrido (sin datos de latencia), el interceptor devuelve la primera IP healthy como fallback.
+
+### ¿Qué hace el Health Checker con basic_auth en los registros HTTP?
+
+Si el campo `health_check` de un registro incluye `"basic_auth": {"username": "u", "password": "p"}`, el HC usa `CURLOPT_USERPWD` de libcurl para enviar autenticación básica en el GET HTTP. Si el campo está ausente, no se envía autenticación.

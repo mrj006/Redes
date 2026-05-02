@@ -28,6 +28,7 @@ func main() {
 	// Health Checker
 	router.POST("/api/ip_health", handlers.NewIPHealthPostHandler(projectID, apiKey))
 	router.POST("/api/checkers", handlers.NewCheckersHandler(projectID, apiKey))
+	router.GET("/api/checkers", handlers.NewListCheckersHandler(projectID, apiKey))
 
 	// UI — DNS Records CRUD
 	router.GET("/api/records", handlers.NewListRecordsHandler(projectID, apiKey))

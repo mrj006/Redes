@@ -32,6 +32,13 @@ struct DNSRecord {
     std::vector<GeoEntry>    geo_ips;      // geo
 };
 
+struct CheckerInfo {
+    std::string id;
+    std::string country;
+    double      lat = 0.0;
+    double      lon = 0.0;
+};
+
 // Returns true if the packet is a standard DNS query (QR=0, OPCODE=0).
 inline bool is_standard_query(const uint8_t* buf, size_t len) {
     if (len < 12) return false;
