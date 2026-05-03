@@ -2,9 +2,18 @@ import { useState } from "react";
 import { Field, Input, Select, Btn } from "../components/FormFields";
 import Icon from "../components/Icon";
 
-const RECORD_TYPES = ["single", "multi", "weight", "geo", "round-trip"];
+const RECORD_TYPES     = ["single", "multi", "weight", "geo", "round-trip"];
+const HC_TYPES         = ["http", "tcp"];
 
-// Retorna el estado inicial de los campos según el tipo seleccionado.
+const DEFAULT_HC = {
+  type:           "http",
+  timeout_ms:     5000,
+  retries:        3,
+  interval_s:     30,
+  path:           "/health",
+  expected_codes: [200],
+};
+
 function buildEmptyData(type) {
   if (type === "single")      return { ip: "" };
   if (type === "multi")       return { ips: [""] };
@@ -14,7 +23,7 @@ function buildEmptyData(type) {
   return {};
 }
 
-// ── Sub-editor: lista de IPs (para multi y round-trip) ───────────────────────
+//  lista de IPs (multi / round-trip) 
 const IPListEditor = ({ ips, onChange }) => (
   <div>
     {ips.map((ip, i) => (
@@ -39,13 +48,11 @@ const IPListEditor = ({ ips, onChange }) => (
   </div>
 );
 
-// ── Sub-editor: IPs con peso (para weight) ────────────────────────────────────
+//  IPs con peso (weight) 
 const WeightEditor = ({ items, onChange }) => (
   <div>
     <div className="weight-header">
-      <span>IP</span>
-      <span>Peso</span>
-      <span />
+      <span>IP</span><span>Peso</span><span />
     </div>
     {items.map((item, i) => (
       <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 80px 32px", gap: 8, marginBottom: 8 }}>
@@ -59,11 +66,9 @@ const WeightEditor = ({ items, onChange }) => (
           }}
         />
         <Input
-          type="number"
-          value={item.weight}
-          min={1}
-          max={100}
+          type="number" value={item.weight} min={1} max={100}
           onChange={(e) => {
+      {/* Separador visual */}
             const next = [...items];
             next[i] = { ...next[i], weight: Number(e.target.value) };
             onChange(next);
@@ -80,16 +85,14 @@ const WeightEditor = ({ items, onChange }) => (
   </div>
 );
 
-// ── Sub-editor: IPs por país (para geo) ───────────────────────────────────────
+// IPs por país (geo)
 const GeoEditor = ({ items, onChange }) => (
   <div>
     {items.map((item, i) => (
       <div key={i} className="sub-editor-block">
         <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
           <Input
-            value={item.country}
-            placeholder="CR"
-            style={{ maxWidth: 80 }}
+            value={item.country} placeholder="CR" style={{ maxWidth: 80 }}
             onChange={(e) => {
               const next = [...items];
               next[i] = { ...next[i], country: e.target.value.toUpperCase() };
@@ -97,53 +100,35 @@ const GeoEditor = ({ items, onChange }) => (
             }}
           />
           <span className="country-hint">código ISO 3166-1</span>
-          <Btn
-            variant="danger"
-            small
-            style={{ marginLeft: "auto" }}
-            onClick={() => onChange(items.filter((_, j) => j !== i))}
-          >
+          <Btn variant="danger" small style={{ marginLeft: "auto" }}
+            onClick={() => onChange(items.filter((_, j) => j !== i))}>
             <Icon name="x" size={12} />
           </Btn>
         </div>
-
         {item.ips.map((ip, j) => (
           <div key={j} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
             <Input
-              value={ip}
-              placeholder="10.0.0.1"
+              value={ip} placeholder="10.0.0.1"
               onChange={(e) => {
                 const next = [...items];
-                next[i] = {
-                  ...next[i],
-                  ips: next[i].ips.map((v, k) => (k === j ? e.target.value : v)),
-                };
+                next[i] = { ...next[i], ips: next[i].ips.map((v, k) => k === j ? e.target.value : v) };
                 onChange(next);
               }}
             />
-            <Btn
-              variant="danger"
-              small
-              onClick={() => {
-                const next = [...items];
-                next[i] = { ...next[i], ips: next[i].ips.filter((_, k) => k !== j) };
-                onChange(next);
-              }}
-            >
+            <Btn variant="danger" small onClick={() => {
+              const next = [...items];
+              next[i] = { ...next[i], ips: next[i].ips.filter((_, k) => k !== j) };
+              onChange(next);
+            }}>
               <Icon name="x" size={12} />
             </Btn>
           </div>
         ))}
-
-        <Btn
-          variant="ghost"
-          small
-          onClick={() => {
-            const next = [...items];
-            next[i] = { ...next[i], ips: [...next[i].ips, ""] };
-            onChange(next);
-          }}
-        >
+        <Btn variant="ghost" small onClick={() => {
+          const next = [...items];
+          next[i] = { ...next[i], ips: [...next[i].ips, ""] };
+          onChange(next);
+        }}>
           <Icon name="plus" size={12} /> IP
         </Btn>
       </div>
@@ -154,12 +139,91 @@ const GeoEditor = ({ items, onChange }) => (
   </div>
 );
 
-// ── Formulario principal ──────────────────────────────────────────────────────
-// Props:
-//   initial  — objeto con los datos actuales (solo en modo edición)
-//   onSave   — callback con el payload listo para enviar al API
-//   onCancel — callback para cerrar el formulario sin guardar
-//   saving   — boolean para deshabilitar el botón mientras se guarda
+// Health Check 
+const HealthCheckEditor = ({ hc, onChange }) => {
+  const set = (key, val) => onChange({ ...hc, [key]: val });
+
+  // Convierte el string "200,204" en array [200, 204] para el API
+  const codesStr = (hc.expected_codes ?? []).join(", ");
+  const handleCodes = (raw) => {
+    const codes = raw
+      .split(",")
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !isNaN(n));
+    set("expected_codes", codes);
+  };
+
+  return (
+    <div className="hc-editor">
+      {/* Tipo de health check */}
+      <Field label="Tipo de Health Check">
+        <Select value={hc.type} onChange={(e) => {
+          // Al cambiar a TCP limpiamos los campos que no aplican
+          const next = { ...hc, type: e.target.value };
+          if (e.target.value === "tcp") {
+            next.path           = null;
+            next.expected_codes = null;
+          } else {
+            next.path           = hc.path ?? "/health";
+            next.expected_codes = hc.expected_codes ?? [200];
+          }
+          onChange(next);
+        }}>
+          {HC_TYPES.map((t) => <option key={t} value={t}>{t.toUpperCase()}</option>)}
+        </Select>
+      </Field>
+
+      <div className="form-grid-2">
+        <Field label="Timeout (ms)" hint="ej: 5000 = 5 seg">
+          <Input
+            type="number" value={hc.timeout_ms} min={500} max={30000}
+            onChange={(e) => set("timeout_ms", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="Reintentos">
+          <Input
+            type="number" value={hc.retries} min={1} max={5}
+            onChange={(e) => set("retries", Number(e.target.value))}
+          />
+        </Field>
+      </div>
+
+      <Field label="Intervalo entre checks (seg)" hint="Mínimo 15, máximo 300">
+        <Input
+          type="number" value={hc.interval_s} min={15} max={300}
+          onChange={(e) => set("interval_s", Number(e.target.value))}
+        />
+      </Field>
+
+      {/* Campos exclusivos de HTTP */}
+      {hc.type === "http" && (
+        <>
+          <Field label="Path HTTP" hint="Ruta que el Health Checker va a consultar">
+            <Input
+              value={hc.path ?? ""}
+              placeholder="/health"
+              onChange={(e) => set("path", e.target.value)}
+            />
+          </Field>
+          <Field label="Códigos HTTP esperados" hint="Separados por coma — ej: 200, 204">
+            <Input
+              value={codesStr}
+              placeholder="200, 204"
+              onChange={(e) => handleCodes(e.target.value)}
+            />
+          </Field>
+        </>
+      )}
+    </div>
+  );
+};
+
+// Formulario principal 
+
+//   initial:objeto con los datos actuales (solo en modo edición)
+//   onSave: payload listo para enviar al API
+//   onCancel: callback para cerrar sin guardar
+//   saving: boolean para deshabilitar el botón mientras guarda
 const DNSRecordForm = ({ initial, onSave, onCancel, saving }) => {
   const isEdit = !!initial;
 
@@ -167,21 +231,21 @@ const DNSRecordForm = ({ initial, onSave, onCancel, saving }) => {
   const [type, setType]     = useState(initial?.type ?? "single");
   const [data, setData]     = useState(() => {
     if (!initial) return buildEmptyData("single");
-    // Separamos domain y type — el resto son los campos del registro
-    const { type: _t, domain: _d, ...rest } = initial;
+    const { type: _t, domain: _d, health_check: _hc, ...rest } = initial;
     return rest;
   });
+  const [hc, setHc] = useState(initial?.health_check ?? { ...DEFAULT_HC });
 
+  // Al cambiar el tipo se resetean los campos de IPs pero se mantiene el health check
   const handleTypeChange = (newType) => {
     setType(newType);
     setData(buildEmptyData(newType));
   };
 
-  const handleSave = () => onSave({ domain, type, ...data });
+  const handleSave = () => onSave({ domain, type, ...data, health_check: hc });
 
   return (
     <div>
-      {/* El dominio solo se edita al crear. En edición ya viene fijo del parámetro de ruta. */}
       {!isEdit && (
         <Field label="Dominio" hint="ej: mi-servicio.local">
           <Input
@@ -194,31 +258,23 @@ const DNSRecordForm = ({ initial, onSave, onCancel, saving }) => {
 
       <Field label="Tipo de Registro">
         <Select value={type} onChange={(e) => handleTypeChange(e.target.value)}>
-          {RECORD_TYPES.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
+          {RECORD_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
         </Select>
       </Field>
 
       {type === "single" && (
         <Field label="Dirección IP">
           <Input
-            value={data.ip ?? ""}
-            placeholder="10.0.0.1"
+            value={data.ip ?? ""} placeholder="10.0.0.1"
             onChange={(e) => setData({ ip: e.target.value })}
           />
         </Field>
       )}
 
       {(type === "multi" || type === "round-trip") && (
-        <Field
-          label="IPs"
-          hint={type === "round-trip" ? "Se usará la de menor latencia" : "Se rotan en ciclo (round-robin)"}
-        >
-          <IPListEditor
-            ips={data.ips ?? [""]}
-            onChange={(ips) => setData({ ips })}
-          />
+        <Field label="IPs"
+          hint={type === "round-trip" ? "Se usará la de menor latencia" : "Se rotan en ciclo (round-robin)"}>
+          <IPListEditor ips={data.ips ?? [""]} onChange={(ips) => setData({ ips })} />
         </Field>
       )}
 
@@ -239,6 +295,13 @@ const DNSRecordForm = ({ initial, onSave, onCancel, saving }) => {
           />
         </Field>
       )}
+
+      <div className="hc-section-title">
+        <span>Health Check</span>
+        <div className="hc-section-line" />
+      </div>
+
+      <HealthCheckEditor hc={hc} onChange={setHc} />
 
       <div className="form-footer">
         <Btn variant="ghost" onClick={onCancel}>Cancelar</Btn>

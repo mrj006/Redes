@@ -1,28 +1,28 @@
 @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;600&display=swap');
 
-/* ── Reset ─────────────────────────────────────────────────────────────── */
+/* Reset  */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-/* ── Base ───────────────────────────────────────────────────────────────── */
+/*  Base  */
 body {
   background: #080810;
   color: #d0d0d8;
   font-family: 'IBM Plex Mono', monospace;
 }
 
-/* ── Scrollbar ──────────────────────────────────────────────────────────── */
+/*  Scrollbar  */
 ::-webkit-scrollbar       { width: 6px; }
 ::-webkit-scrollbar-track { background: #0e0e14; }
 ::-webkit-scrollbar-thumb { background: #2a2a3a; border-radius: 3px; }
 
-/* ── Select dropdown background ─────────────────────────────────────────── */
+/*  Select dropdown background  */
 select option { background: #0e0e14; }
 
-/* ── Animations ─────────────────────────────────────────────────────────── */
+/*  Animations  */
 @keyframes slideIn {
   from { opacity: 0; transform: translateX(12px); }
   to   { opacity: 1; transform: none; }
@@ -33,13 +33,13 @@ select option { background: #0e0e14; }
   to   { opacity: 1; transform: none; }
 }
 
-/* ── Layout ─────────────────────────────────────────────────────────────── */
+/*  Layout  */
 .app-wrapper {
   display: flex;
   min-height: 100vh;
 }
 
-/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+/*  Sidebar  */
 .sidebar {
   width: 220px;
   background: #0b0b14;
@@ -152,7 +152,7 @@ select option { background: #0e0e14; }
   line-height: 1.6;
 }
 
-/* ── Main content ────────────────────────────────────────────────────────── */
+/*  Main content  */
 .main-content {
   flex: 1;
   padding: 32px;
@@ -180,7 +180,7 @@ select option { background: #0e0e14; }
   border-radius: 2px;
 }
 
-/* ── Toolbar ─────────────────────────────────────────────────────────────── */
+/*  Toolbar  */
 .toolbar {
   display: flex;
   align-items: center;
@@ -194,7 +194,7 @@ select option { background: #0e0e14; }
   gap: 8px;
 }
 
-/* ── Empty / loading states ─────────────────────────────────────────────── */
+/*  Empty / loading states  */
 .state-empty {
   text-align: center;
   padding: 60px;
@@ -203,7 +203,7 @@ select option { background: #0e0e14; }
   font-size: 13px;
 }
 
-/* ── Record row ──────────────────────────────────────────────────────────── */
+/*  Record row  */
 .record-row {
   background: #13131a;
   border: 1px solid #1e1e26;
@@ -258,7 +258,7 @@ select option { background: #0e0e14; }
   word-break: break-all;
 }
 
-/* ── Table ───────────────────────────────────────────────────────────────── */
+/*  Table  */
 .data-table-wrap {
   background: #13131a;
   border: 1px solid #1e1e26;
@@ -294,7 +294,7 @@ select option { background: #0e0e14; }
 .td-mono  { font-family: monospace; font-size: 12px; color: #666; }
 .td-actions { display: flex; gap: 6px; justify-content: flex-end; }
 
-/* ── Form ────────────────────────────────────────────────────────────────── */
+/*  Form  */
 .field {
   margin-bottom: 16px;
 }
@@ -345,7 +345,7 @@ select option { background: #0e0e14; }
   gap: 12px;
 }
 
-/* ── Geo / weight sub-editors ────────────────────────────────────────────── */
+/*  Geo / weight sub-editors  */
 .sub-editor-block {
   background: #13131a;
   border: 1px solid #1e1e26;
@@ -367,7 +367,7 @@ select option { background: #0e0e14; }
   color: #555;
 }
 
-/* ── Modal ───────────────────────────────────────────────────────────────── */
+/*  Modal  */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -412,7 +412,7 @@ select option { background: #0e0e14; }
   padding: 24px;
 }
 
-/* ── Toast ───────────────────────────────────────────────────────────────── */
+/*  Toast  */
 .toast-container {
   position: fixed;
   top: 20px;
@@ -442,7 +442,7 @@ select option { background: #0e0e14; }
 .toast-msg  { flex: 1; }
 .toast-close { background: none; border: none; cursor: pointer; color: inherit; padding: 0; }
 
-/* ── TypeBadge ───────────────────────────────────────────────────────────── */
+/*  TypeBadge  */
 .type-badge {
   padding: 2px 8px;
   border-radius: 4px;
@@ -454,7 +454,7 @@ select option { background: #0e0e14; }
   border: 1px solid;
 }
 
-/* ── Buttons ─────────────────────────────────────────────────────────────── */
+/*  Buttons  */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -477,7 +477,7 @@ select option { background: #0e0e14; }
 .btn-ghost   { background: transparent; border-color: #2a2a2e; color: #888; }
 .btn-success { background: #0f2d1f; border-color: #1e6b4a; color: #5dde9a; }
 
-/* ── IP Health panel ─────────────────────────────────────────────────────── */
+/*  IP Health panel  */
 .health-card {
   border-radius: 8px;
   padding: 20px;
@@ -546,7 +546,7 @@ select option { background: #0e0e14; }
 .health-latency      { font-family: monospace; font-size: 12px; color: #666; }
 .health-timestamp    { margin: 12px 0 0; font-family: monospace; font-size: 11px; color: #444; }
 
-/* ── Geo lookup box ──────────────────────────────────────────────────────── */
+/*  Geo lookup box  */
 .lookup-box {
   background: #13131a;
   border: 1px solid #1e1e26;
@@ -578,7 +578,7 @@ select option { background: #0e0e14; }
 .lookup-result.found   { color: #30f0d0; }
 .lookup-result.missing { color: #666; }
 
-/* ── Country badge in table ──────────────────────────────────────────────── */
+/*  Country badge in table  */
 .country-badge {
   background: #0d1f35;
   border: 1px solid #1e3a5f;
@@ -589,10 +589,41 @@ select option { background: #0e0e14; }
   font-family: monospace;
 }
 
-/* ── Hint text inside geo sub-editor ────────────────────────────────────── */
+/* Hint text inside geo sub-editor  */
 .country-hint {
   color: #555;
   line-height: 37px;
   font-family: monospace;
   font-size: 12px;
+}
+
+/*  Health Check editor  */
+.hc-section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+
+.hc-section-title span {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #4a6fa5;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.hc-section-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #1e3a5f, transparent);
+}
+
+.hc-editor {
+  background: #0d0d16;
+  border: 1px solid #1e2a3a;
+  border-radius: 8px;
+  padding: 16px;
 }
