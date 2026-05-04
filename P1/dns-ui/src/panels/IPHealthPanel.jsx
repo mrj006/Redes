@@ -2,7 +2,7 @@ import { useState } from "react";
 import api from "../api/client";
 import { Input, Btn } from "../components/FormFields";
 
-const IPHealthPanel = ({ toast }) => {
+const IPHealthPanel = ({ notify }) => {
   const [ip, setIp]         = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -14,7 +14,7 @@ const IPHealthPanel = ({ toast }) => {
       const res = await api.get(`/api/ip_health?ip=${encodeURIComponent(ip.trim())}`);
       setResult(res);
     } catch {
-      toast("Error consultando IP", "error");
+      notify("Error consultando IP", "error");
       setResult(null);
     } finally {
       setLoading(false);
@@ -26,7 +26,7 @@ const IPHealthPanel = ({ toast }) => {
   return (
     <div>
       <p style={{ margin: "0 0 20px", fontFamily: "monospace", fontSize: 13, color: "#666" }}>
-        Consultá el estado de salud de cualquier IP registrada.
+        Consultá el estado de salud de cualquier IP registrada en el sistema.
       </p>
 
       <div style={{ display: "flex", gap: 10, marginBottom: 24 }}>
@@ -44,7 +44,6 @@ const IPHealthPanel = ({ toast }) => {
 
       {result && (
         <div className={`health-card ${isHealthy ? "ok" : "bad"}`}>
-
           <div className="health-status-row">
             <div className={`health-dot ${isHealthy ? "ok" : "bad"}`} />
             <span className={`health-status-label ${isHealthy ? "ok" : "bad"}`}>
@@ -52,7 +51,6 @@ const IPHealthPanel = ({ toast }) => {
             </span>
             <span className="health-ip">{ip}</span>
           </div>
-
 
           {result.votes && Object.keys(result.votes).length > 0 && (
             <div>

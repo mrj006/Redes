@@ -6,74 +6,81 @@ import { Btn, Input } from "../components/FormFields";
 import Icon from "../components/Icon";
 import DNSRecordForm from "../forms/DNSRecordForm";
 
-
-const DNSRecordsPanel = ({ toast }) => {
+// Panel principal de gestión de registros DNS.
+// Muestra la lista completa con búsqueda, y permite crear, editar y eliminar registros.
+const DNSRecordsPanel = ({ notify }) => {
   const [records, setRecords]     = useState({});
   const [loading, setLoading]     = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-  const [editing, setEditing]     = useState(null); // dominio editando
+  const [editing, setEditing]     = useState(null); // dominio que se está editando
   const [saving, setSaving]       = useState(false);
   const [search, setSearch]       = useState("");
 
+  // ── Carga la lista completa desde el API ──────────────────────────────────
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get("/api/records");
       setRecords(res.records ?? {});
     } catch {
-      toast("Error cargando registros", "error");
+      notify("Error cargando registros", "error");
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [notify]);
 
   useEffect(() => { load(); }, [load]);
 
+  // ── Crear ─────────────────────────────────────────────────────────────────
   const handleCreate = async (payload) => {
     setSaving(true);
     try {
       const body = buildBody(payload);
       await api.post("/api/records", body);
-      toast(`Registro '${payload.domain}' creado`);
+      notify(`Registro '${payload.domain}' creado`);
       setShowCreate(false);
       load();
     } catch {
-      toast("Error creando registro", "error");
+      notify("Error creando registro", "error");
     } finally {
       setSaving(false);
     }
   };
 
+  // ── Actualizar ────────────────────────────────────────────────────────────
   const handleUpdate = async (payload) => {
     setSaving(true);
     try {
       const body = buildBody(payload);
       await api.put(`/api/records/${encodeURIComponent(payload.domain)}`, body);
-      toast(`Registro '${payload.domain}' actualizado`);
+      notify(`Registro '${payload.domain}' actualizado`);
       setEditing(null);
       load();
     } catch {
-      toast("Error actualizando registro", "error");
+      notify("Error actualizando registro", "error");
     } finally {
       setSaving(false);
     }
   };
 
+  // ── Eliminar ──────────────────────────────────────────────────────────────
   const handleDelete = async (domain) => {
     if (!confirm(`¿Eliminar '${domain}'?`)) return;
     try {
       await api.del(`/api/records/${encodeURIComponent(domain)}`);
-      toast(`'${domain}' eliminado`);
+      notify(`'${domain}' eliminado`);
       load();
     } catch {
-      toast("Error eliminando registro", "error");
+      notify("Error eliminando registro", "error");
     }
   };
 
+  // ── Filtra por búsqueda ───────────────────────────────────────────────────
   const filtered = Object.entries(records).filter(([domain]) =>
     domain.toLowerCase().includes(search.toLowerCase())
   );
 
+  // El registro que se está editando, con el domain incluido para el formulario
   const editRecord = editing ? { domain: editing, ...records[editing] } : null;
 
   return (
@@ -139,13 +146,14 @@ const DNSRecordsPanel = ({ toast }) => {
   );
 };
 
-function buildBody({ domain, type, ip, ips, weighted_ips, geo_ips, health_check }) {
+// Construye el body del request según el tipo de registro.
+// Solo envía los campos relevantes para cada tipo, evitando mandar nulls innecesarios.
+function buildBody({ domain, type, ip, ips, weighted_ips, geo_ips }) {
   const body = { domain, type };
-  if (type === "single")                         body.ip           = ip;
-  if (type === "multi" || type === "round-trip") body.ips          = (ips ?? []).filter(Boolean);
-  if (type === "weight")                         body.weighted_ips = (weighted_ips ?? []).filter((w) => w.ip);
-  if (type === "geo")                            body.geo_ips      = (geo_ips ?? []).filter((g) => g.country);
-  if (health_check) body.health_check = health_check;
+  if (type === "single")                          body.ip           = ip;
+  if (type === "multi" || type === "round-trip")  body.ips          = (ips ?? []).filter(Boolean);
+  if (type === "weight")                          body.weighted_ips = (weighted_ips ?? []).filter((w) => w.ip);
+  if (type === "geo")                             body.geo_ips      = (geo_ips ?? []).filter((g) => g.country);
   return body;
 }
 

@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
 import api from "./api/client";
-import Toast, { useToast } from "./components/Toast";
+import Notification, { useNotification } from "./components/Notification";
 import Icon from "./components/Icon";
 import DNSRecordsPanel from "./panels/DNSRecordsPanel";
 import IPHealthPanel from "./panels/IPHealthPanel";
 import IPToCountryPanel from "./panels/IPToCountryPanel";
 import "./styles/main.css";
 
-// Pestañas de la sidebar.
 const TABS = [
   { id: "records", label: "Registros DNS", icon: "dns"   },
   { id: "health",  label: "IP Health",     icon: "heart" },
@@ -16,10 +15,9 @@ const TABS = [
 
 export default function App() {
   const [tab, setTab]             = useState("records");
-  const [apiStatus, setApiStatus] = useState("checking"); // "checking" | "ok" | "error"
-  const { toasts, add: toast, remove } = useToast();
+  const [apiStatus, setApiStatus] = useState("checking");
+  const { notification, notify, closeNotification } = useNotification();
 
-  // Verifica dns-api al cargar la app
   useEffect(() => {
     api.get("/health")
       .then((r) => setApiStatus(r.status === "ok" ? "ok" : "error"))
@@ -28,24 +26,23 @@ export default function App() {
 
   return (
     <>
-      <Toast toasts={toasts} remove={remove} />
+      <Notification notification={notification} onClose={closeNotification} />
 
       <div className="app-wrapper">
         <nav className="sidebar">
           <div className="sidebar-logo">
             <div className="sidebar-logo-row">
               <div className="sidebar-logo-box">
-                <Icon name="server" size={16} />
+                <Icon name="server" size={14} />
               </div>
               <div>
                 <div className="sidebar-logo-dns">DNS</div>
                 <div className="sidebar-logo-sub">Manager</div>
               </div>
             </div>
-
             <div className="sidebar-status">
               <div className={`sidebar-status-dot ${apiStatus}`} />
-              <span className={`sidebar-status-text ${apiStatus}`}>
+              <span className="sidebar-status-text">
                 {apiStatus === "ok"       && "API conectada"}
                 {apiStatus === "error"    && "API sin conexión"}
                 {apiStatus === "checking" && "Conectando…"}
@@ -60,7 +57,7 @@ export default function App() {
                 onClick={() => setTab(t.id)}
                 className={`sidebar-nav-btn ${tab === t.id ? "active" : ""}`}
               >
-                <Icon name={t.icon} size={15} />
+                <Icon name={t.icon} size={14} />
                 {t.label}
               </button>
             ))}
@@ -69,7 +66,7 @@ export default function App() {
           <div className="sidebar-footer">
             IC7602 · Redes
             <br />
-            <span style={{ color: "#1e1e2e" }}>DNS P1 · 2026-I</span>
+            DNS P1 · 2026-I
           </div>
         </nav>
 
@@ -81,9 +78,9 @@ export default function App() {
             <div className="page-title-bar" />
           </div>
 
-          {tab === "records" && <DNSRecordsPanel toast={toast} />}
-          {tab === "health"  && <IPHealthPanel   toast={toast} />}
-          {tab === "geo"     && <IPToCountryPanel toast={toast} />}
+          {tab === "records" && <DNSRecordsPanel notify={notify} />}
+          {tab === "health"  && <IPHealthPanel   notify={notify} />}
+          {tab === "geo"     && <IPToCountryPanel notify={notify} />}
         </main>
       </div>
     </>

@@ -6,7 +6,7 @@ import Icon from "../components/Icon";
 
 const EMPTY_FORM = { cidr: "", country: "", lat: "", lon: "" };
 
-const IPToCountryPanel = ({ toast }) => {
+const IPToCountryPanel = ({ notify }) => {
   const [entries, setEntries]     = useState([]);
   const [loading, setLoading]     = useState(true);
   const [showForm, setShowForm]   = useState(false);
@@ -24,11 +24,11 @@ const IPToCountryPanel = ({ toast }) => {
       const res = await api.get("/api/ip_to_country");
       setEntries(res.entries ?? []);
     } catch {
-      toast("Error cargando IP-to-Country", "error");
+      notify("Error cargando IP-to-Country", "error");
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [notify]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -57,16 +57,16 @@ const IPToCountryPanel = ({ toast }) => {
       if (editEntry) {
         const encoded = editEntry.cidr.replace(/\//g, "~");
         await api.put(`/api/ip_to_country/${encoded}`, body);
-        toast(`Entrada '${editEntry.cidr}' actualizada`);
+        notify(`Entrada '${editEntry.cidr}' actualizada`);
       } else {
         await api.post("/api/ip_to_country", body);
-        toast(`Entrada '${form.cidr}' creada`);
+        notify(`Entrada '${form.cidr}' creada`);
       }
 
       setShowForm(false);
       load();
     } catch {
-      toast("Error guardando entrada", "error");
+      notify("Error guardando entrada", "error");
     } finally {
       setSaving(false);
     }
@@ -77,10 +77,10 @@ const IPToCountryPanel = ({ toast }) => {
     try {
       const encoded = cidr.replace(/\//g, "~");
       await api.del(`/api/ip_to_country/${encoded}`);
-      toast(`'${cidr}' eliminado`);
+      notify(`'${cidr}' eliminado`);
       load();
     } catch {
-      toast("Error eliminando", "error");
+      notify("Error eliminando", "error");
     }
   };
 
@@ -90,7 +90,7 @@ const IPToCountryPanel = ({ toast }) => {
       const res = await api.get(`/api/ip_to_country/lookup?ip=${encodeURIComponent(lookupIp.trim())}`);
       setLookupResult(res);
     } catch {
-      toast("Error en lookup", "error");
+      notify("Error en lookup", "error");
     }
   };
 
