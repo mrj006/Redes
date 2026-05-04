@@ -1,20 +1,20 @@
 
 const TYPE_COLORS = {
-  single:       { bg: "#0d1f35", border: "#1e6fb0", text: "#60b3f0" },
-  multi:        { bg: "#1a0d35", border: "#6b1eb0", text: "#b060f0" },
-  weight:       { bg: "#1f1a00", border: "#b07a00", text: "#f0c030" },
-  geo:          { bg: "#001f1a", border: "#007a6b", text: "#30f0d0" },
-  "round-trip": { bg: "#1f0d0d", border: "#b04040", text: "#f07070" },
+  single:       { bg: "#2a4a6a", border: "#2a4a6a", text: "#ffffff" },
+  multi:        { bg: "#4a2a6a", border: "#4a2a6a", text: "#ffffff" },
+  weight:       { bg: "#6a5a1a", border: "#6a5a1a", text: "#ffffff" },
+  geo:          { bg: "#1a5a4a", border: "#1a5a4a", text: "#ffffff" },
+  "round-trip": { bg: "#6a2a2a", border: "#6a2a2a", text: "#ffffff" },
 };
 
-const FALLBACK = { bg: "#1a1a1a", border: "#444", text: "#aaa" };
+const FALLBACK = { bg: "#2a2a2a", text: "#aaa" };
 
 const TypeBadge = ({ type }) => {
   const c = TYPE_COLORS[type] ?? FALLBACK;
   return (
     <span
       className="type-badge"
-      style={{ background: c.bg, borderColor: c.border, color: c.text }}
+      style={{ background: c.bg, color: c.text, border: "none" }}
     >
       {type}
     </span>

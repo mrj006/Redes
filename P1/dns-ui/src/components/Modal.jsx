@@ -1,9 +1,5 @@
 import Icon from "./Icon";
 
-// Modal genérico.
-// Uso: <Modal title="Nuevo Registro" onClose={() => setOpen(false)}>
-//        <MiFormulario />
-//      </Modal>
 const Modal = ({ title, onClose, children }) => (
   <div
     className="modal-overlay"

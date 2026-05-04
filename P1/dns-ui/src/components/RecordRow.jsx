@@ -16,11 +16,6 @@ function buildPreview(record) {
   return "—";
 }
 
-// Fila de registro DNS 
-// expansión para ver JSON.
-
-//   domain: nombre del dominio
-//   record: objeto del registro (type, ip, ips...)
 const RecordRow = ({ domain, record, onEdit, onDelete }) => {
   const [open, setOpen] = useState(false);
 

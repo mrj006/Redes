@@ -1,6 +1,5 @@
-// Todos los íconos SVG usados en la app.
 // Se usan como: <Icon name="trash" size={14} />
-// Los SVGs son de Lucide Icons (licencia MIT).
+// SVGs de Lucide Icons (licencia MIT).
 
 const ICONS = {
   dns: (size) => (

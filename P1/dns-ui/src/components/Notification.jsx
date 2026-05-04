@@ -1,11 +1,5 @@
 import { useState, useCallback } from "react";
 
-// Hook — maneja el estado de la notificación.
-// Solo puede haber una notificación activa a la vez.
-// Uso:
-//   const { notification, notify, closeNotification } = useNotification();
-//   notify("Registro creado")             → éxito
-//   notify("Error al guardar", "error")   → error
 export function useNotification() {
   const [notification, setNotification] = useState(null);
 
@@ -20,8 +14,6 @@ export function useNotification() {
   return { notification, notify, closeNotification };
 }
 
-// Componente — ventana emergente centrada con overlay.
-// Se cierra con el botón o haciendo clic fuera.
 const Notification = ({ notification, onClose }) => {
   if (!notification) return null;
 

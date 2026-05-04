@@ -31,15 +31,6 @@ export default function App() {
       <div className="app-wrapper">
         <nav className="sidebar">
           <div className="sidebar-logo">
-            <div className="sidebar-logo-row">
-              <div className="sidebar-logo-box">
-                <Icon name="server" size={14} />
-              </div>
-              <div>
-                <div className="sidebar-logo-dns">DNS</div>
-                <div className="sidebar-logo-sub">Manager</div>
-              </div>
-            </div>
             <div className="sidebar-status">
               <div className={`sidebar-status-dot ${apiStatus}`} />
               <span className="sidebar-status-text">

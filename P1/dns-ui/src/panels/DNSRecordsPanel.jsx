@@ -6,8 +6,6 @@ import { Btn, Input } from "../components/FormFields";
 import Icon from "../components/Icon";
 import DNSRecordForm from "../forms/DNSRecordForm";
 
-// Panel principal de gestión de registros DNS.
-// Muestra la lista completa con búsqueda, y permite crear, editar y eliminar registros.
 const DNSRecordsPanel = ({ notify }) => {
   const [records, setRecords]     = useState({});
   const [loading, setLoading]     = useState(true);
@@ -16,7 +14,7 @@ const DNSRecordsPanel = ({ notify }) => {
   const [saving, setSaving]       = useState(false);
   const [search, setSearch]       = useState("");
 
-  // ── Carga la lista completa desde el API ──────────────────────────────────
+  // Carga la lista completa desde el API 
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -31,7 +29,6 @@ const DNSRecordsPanel = ({ notify }) => {
 
   useEffect(() => { load(); }, [load]);
 
-  // ── Crear ─────────────────────────────────────────────────────────────────
   const handleCreate = async (payload) => {
     setSaving(true);
     try {
@@ -47,7 +44,6 @@ const DNSRecordsPanel = ({ notify }) => {
     }
   };
 
-  // ── Actualizar ────────────────────────────────────────────────────────────
   const handleUpdate = async (payload) => {
     setSaving(true);
     try {
@@ -63,7 +59,6 @@ const DNSRecordsPanel = ({ notify }) => {
     }
   };
 
-  // ── Eliminar ──────────────────────────────────────────────────────────────
   const handleDelete = async (domain) => {
     if (!confirm(`¿Eliminar '${domain}'?`)) return;
     try {
@@ -75,12 +70,12 @@ const DNSRecordsPanel = ({ notify }) => {
     }
   };
 
-  // ── Filtra por búsqueda ───────────────────────────────────────────────────
+  //  Filtra por búsqueda y convierte a array para mapear
   const filtered = Object.entries(records).filter(([domain]) =>
     domain.toLowerCase().includes(search.toLowerCase())
   );
 
-  // El registro que se está editando, con el domain incluido para el formulario
+  // El registro que se está editando
   const editRecord = editing ? { domain: editing, ...records[editing] } : null;
 
   return (
@@ -146,8 +141,6 @@ const DNSRecordsPanel = ({ notify }) => {
   );
 };
 
-// Construye el body del request según el tipo de registro.
-// Solo envía los campos relevantes para cada tipo, evitando mandar nulls innecesarios.
 function buildBody({ domain, type, ip, ips, weighted_ips, geo_ips }) {
   const body = { domain, type };
   if (type === "single")                          body.ip           = ip;

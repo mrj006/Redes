@@ -157,17 +157,18 @@ select option { background: #0e0e0e; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.small    { font-size: 11px; padding: 4px 8px; }
 
-.btn-primary { background: #1a1a1a; border-color: #3a5a7a; color: #7aaccc; }
-.btn-primary:hover:not(:disabled) { background: #1e2a36; }
+.btn-primary { background: #2a4a6a; border-color: #2a4a6a; color: #ffffff; }
+.btn-primary:hover:not(:disabled) { background: #335580; }
 
-.btn-danger  { background: #1a1a1a; border-color: #5a3a3a; color: #cc7a7a; }
-.btn-danger:hover:not(:disabled)  { background: #261e1e; }
+
+.btn-danger  { background: #6a2a2a; border-color: #6a2a2a; color: #ffffff; }
+.btn-danger:hover:not(:disabled)  { background: #7a3333; }
 
 .btn-ghost   { background: transparent; border-color: #2a2a2a; color: #666; }
 .btn-ghost:hover:not(:disabled)   { color: #999; }
 
-.btn-success { background: #1a1a1a; border-color: #333; color: #aaa; }
-.btn-success:hover:not(:disabled) { background: #222; color: #ddd; }
+.btn-success { background: #2a4a2a; border-color: #2a4a2a; color: #ffffff; }
+.btn-success:hover:not(:disabled) { background: #335533; }
 
 .input {
   width: 100%;
@@ -284,9 +285,8 @@ select option { background: #0e0e0e; }
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border: 1px solid #333;
-  background: #1a1a1a;
-  color: #888;
+  border: none;
+  color: #ffffff;
 }
 
 .record-row { background: #111; border: 1px solid #1e1e1e; border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
