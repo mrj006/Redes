@@ -533,6 +533,12 @@ func parseIPHealth(raw map[string]interface{}) (*IPHealth, error) {
 	if v, ok := fields["healthy"]; ok {
 		health.Healthy = boolValue(v)
 	}
+	if v, ok := fields["votes"]; ok {
+		health.Votes = parseBoolMap(v)
+	}
+	if v, ok := fields["latency_ms"]; ok {
+		health.LatencyMs = parseFloatMap(v)
+	}
 	return health, nil
 }
 

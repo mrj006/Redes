@@ -44,6 +44,7 @@ int main(void) {
     }
 
     while (1) {
+        printf("[ciclo] iniciando verificacion de targets...\n");
         TargetList targets;
         memset(&targets, 0, sizeof(targets));
 

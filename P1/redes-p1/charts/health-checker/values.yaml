@@ -9,7 +9,7 @@ image:
 
 env:
   DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
-  CHECKER_ID: "checker-k8s-1"
+  CHECKER_ID: "checker-1"
   CHECKER_LAT: "9.9281"
   CHECKER_LON: "-84.0907"
   CHECKER_COUNTRY: "CR"
