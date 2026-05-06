@@ -226,6 +226,44 @@ health-checker/
 | `CHECKER_LON` | No | Longitud geográfica (default: `0.0`) |
 | `HEALTH_CHECK_INTERVAL` | No | Segundos entre ciclos de check (default: `60`) |
 
+### DNS UI
+
+Aplicación web en React + Vite servida por nginx dentro del contenedor. nginx actúa como proxy inverso: las peticiones a `/api/*` se reenvían al DNS API interno del cluster, mientras que el resto sirve el bundle estático.
+
+```
+dns-ui/
+├── Dockerfile                Build multi-etapa: Node (build Vite) → nginx (runtime)
+├── nginx.conf                Proxy /api/* → http://dns-api:8080, fallback index.html
+├── package.json
+├── vite.config.js
+└── src/
+    ├── main.jsx              Entry point React
+    ├── App.jsx               Navegación entre paneles (sidebar)
+    ├── api/
+    │   └── client.js         Wrapper fetch: get/post/put/del hacia /api/*
+    ├── panels/
+    │   ├── DNSRecordsPanel.jsx   CRUD de registros DNS (todos los tipos)
+    │   ├── IPHealthPanel.jsx     Consulta de estado healthy/unhealthy por IP
+    │   └── IPCountryPanel.jsx    CRUD de tabla IP-to-Country (CIDR → país)
+    ├── forms/
+    │   ├── DNSRecordForm.jsx     Formulario adaptativo según tipo de registro
+    │   └── IPCountryForm.jsx     Formulario para entradas CIDR → país
+    └── components/
+        ├── Modal.jsx
+        ├── RecordRow.jsx
+        └── FormFields.jsx
+```
+
+**Paneles disponibles:**
+
+| Panel | Funcionalidad |
+|---|---|
+| Registros DNS | Crear, editar y eliminar registros de cualquier tipo (`single`, `multi`, `weight`, `geo`, `round-trip`) con configuración de health check opcional |
+| IP Health | Consultar el estado de salud de una IP (healthy/unhealthy) con latencia por checker |
+| IP → País | CRUD de la tabla CIDR → país usada para resolución geográfica, con lookup rápido de IP a país |
+
+Accesible en `http://localhost:30300` cuando el cluster está activo.
+
 ---
 
 ## 5. Instrucciones de ejecución
@@ -250,11 +288,17 @@ cd 2026-01-IC7602/P1
 ### Paso 2: Crear el cluster de Kubernetes
 
 ```bash
-kind create cluster --name redes-p1 --config redes-p1/kind-cluster.yaml
+kind create cluster --name redes-p1 --config redes-p1/kind-cluster-demo.yaml
 kubectl config use-context kind-redes-p1
 ```
 
-El archivo `kind-cluster.yaml` mapea el puerto UDP 30053 (DNS Interceptor) y TCP 30080 (DNS API) al host, permitiendo pruebas directas con `nslookup` y `curl` desde la máquina.
+El archivo `kind-cluster-demo.yaml` mapea tres puertos del host al cluster:
+
+| Puerto host | NodePort | Protocolo | Servicio |
+|---|---|---|---|
+| 53 | 30053 | UDP | DNS Interceptor |
+| 30080 | 30080 | TCP | DNS API |
+| 30300 | 30300 | TCP | DNS UI |
 
 ### Paso 3: Construir las imágenes Docker
 
@@ -262,6 +306,7 @@ El archivo `kind-cluster.yaml` mapea el puerto UDP 30053 (DNS Interceptor) y TCP
 docker build -t dns-api:latest ./dns-api/
 docker build -t dns-interceptor:latest ./dns-interceptor/
 docker build -t health-checker:latest ./health-checker/
+docker build -t dns-ui:latest ./dns-ui/
 ```
 
 ### Paso 4: Cargar las imágenes en el cluster
@@ -272,6 +317,7 @@ kind no tiene acceso al registry local de Docker; las imágenes deben cargarse e
 kind load docker-image dns-api:latest --name redes-p1
 kind load docker-image dns-interceptor:latest --name redes-p1
 kind load docker-image health-checker:latest --name redes-p1
+kind load docker-image dns-ui:latest --name redes-p1
 ```
 
 ### Paso 5: Desplegar con Helm
@@ -286,15 +332,19 @@ Helm crea el namespace `dns-p1`, despliega el DNS API en NodePort 30080, el DNS 
 
 ```bash
 kubectl get pods -n dns-p1
-# Esperado (esperar ~15 segundos):
+# Esperado (esperar ~20 segundos):
 # dns-api-xxx           1/1 Running
 # dns-interceptor-xxx   1/1 Running
 # health-checker-xxx    1/1 Running
+# dns-ui-xxx            1/1 Running
 
 kubectl get svc -n dns-p1
 # dns-api           NodePort   ...  8080:30080/TCP
 # dns-interceptor   NodePort   ...    53:30053/UDP
+# dns-ui            NodePort   ...  3000:30300/TCP
 ```
+
+La DNS UI queda accesible en `http://localhost:30300`.
 
 ### Paso 7: Poblar Firebase y probar el sistema
 
@@ -338,6 +388,7 @@ kind delete cluster --name redes-p1
 | `CHECKER_LAT` | Health Checker | `9.9281` |
 | `CHECKER_LON` | Health Checker | `-84.0907` |
 | `HEALTH_CHECK_INTERVAL` | Health Checker | `60` (segundos) |
+| `REACT_APP_API_URL` | DNS UI | Configurado en nginx.conf — proxy a `http://dns-api.dns-p1.svc.cluster.local:8080` |
 
 ---
 

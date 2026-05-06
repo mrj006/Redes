@@ -85,7 +85,7 @@ P1/
 │       ├── dns-api/            ← subchart del DNS API
 │       ├── dns-interceptor/    ← subchart del interceptor
 │       ├── health-checker/     ← habilitado, imagen health-checker:latest
-│       └── dns-ui/             ← stub (habilitar cuando esté listo)
+│       └── dns-ui/             ← subchart de la interfaz web (habilitado)
 ├── dns-api/                    ← código Go del DNS API
 │   ├── Dockerfile
 │   ├── main.go
@@ -291,8 +291,6 @@ docker build -t health-checker:latest ./health-checker/
  => naming to dns-api:latest
 ```
 
-Para la DNS UI (cuando esté lista):
-
 ```bash
 docker build -t dns-ui:latest ./dns-ui/
 ```
@@ -305,17 +303,6 @@ A diferencia de Docker Desktop, kind necesita que las imágenes se carguen expl�
 kind load docker-image dns-api:latest --name redes-p1
 kind load docker-image dns-interceptor:latest --name redes-p1
 kind load docker-image health-checker:latest --name redes-p1
-```
-
-**Salida esperada:**
-```
-Image: "dns-api:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
-Image: "dns-interceptor:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
-Image: "health-checker:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
-```
-
-Para la DNS UI:
-```bash
 kind load docker-image dns-ui:latest --name redes-p1
 ```
 
@@ -332,6 +319,7 @@ helm install redes-p1 redes-p1/ --namespace dns-p1 --create-namespace --set "dns
 - Despliega el DNS API con un Service NodePort en el puerto 30080.
 - Despliega el DNS Interceptor con un Service NodePort en el puerto 30053 UDP.
 - Despliega el Health Checker como daemon de monitoreo (registra la instancia en `POST /api/checkers` y reporta salud de IPs periódicamente).
+- Despliega la DNS UI con un Service NodePort en el puerto 30300. Accesible en `http://localhost:30300`.
 
 **Salida esperada:**
 ```
@@ -717,20 +705,23 @@ helm upgrade redes-p1 redes-p1/ \
   --set "health-checker.env.HEALTH_CHECK_INTERVAL=30"
 ```
 
-### Para el compañero de la DNS UI
+### DNS UI
 
-Tu frontend necesita apuntar al DNS API para hacer los CRUD de registros.
+La interfaz web está integrada en el chart y habilitada por defecto. Corre en nginx como proxy inverso: `/api/*` se reenvía al DNS API interno, el resto sirve el bundle React.
 
-La URL del DNS API desde dentro del cluster es `http://dns-api.dns-p1.svc.cluster.local:8080`. Desde tu máquina es `http://localhost:30080`.
+Accesible en `http://localhost:30300` una vez que el cluster esté activo.
 
-Los endpoints disponibles para la UI están en la sección [9. Referencia completa de endpoints](#9-referencia-completa-de-endpoints).
+**Paneles disponibles:**
+- **Registros DNS:** crear, editar y eliminar registros de todos los tipos (`single`, `multi`, `weight`, `geo`, `round-trip`) con configuración de health check.
+- **IP Health:** consultar estado healthy/unhealthy de cualquier IP con latencia por checker.
+- **IP → País:** CRUD de la tabla CIDR → país, con lookup rápido para verificar a qué país mapea una IP.
 
-**Para habilitar tu subchart en K8s:**
+Para reconstruir la imagen tras cambios en el frontend:
 
 ```bash
 docker build -t dns-ui:latest ./dns-ui/
 kind load docker-image dns-ui:latest --name redes-p1
-helm upgrade redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" --set dns-ui.enabled=true --set dns-ui.image.repository=dns-ui:latest
+kubectl rollout restart deployment/dns-ui -n dns-p1
 ```
 
 ---
@@ -1133,9 +1124,9 @@ El interceptor no hace UDP hacia 8.8.8.8 directamente porque:
 2. El API puede cachear, hacer retry, o cambiar el upstream DNS sin tocar el interceptor.
 3. El interceptor no necesita manejar dos protocolos (UDP cliente + UDP servidor).
 
-### ¿Por qué el Helm chart tiene `enabled: false` para dns-ui?
+### ¿Por qué el subchart dns-ui tiene un campo `enabled`?
 
-Para que el chart padre sea completo desde el inicio. Cuando el compañero de la DNS UI termine su componente, solo necesita cambiar `dns-ui.enabled: true` y apuntar a su imagen. El Health Checker ya está habilitado con `enabled: true` en `values.yaml` ya que su implementación está completa.
+El campo `enabled` en `values.yaml` permite activar o desactivar el despliegue del componente sin eliminar el subchart. Actualmente está en `true` — todos los cuatro componentes (DNS API, Interceptor, Health Checker y DNS UI) están activos por defecto.
 
 ### ¿Cómo funciona el round-trip con el Health Checker?
 
