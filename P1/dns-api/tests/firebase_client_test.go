@@ -143,7 +143,7 @@ func TestUpsertDNSRecordWithHealthCheck(t *testing.T) {
 		HealthCheck: &firebase.HealthCheck{
 			Type:          "http",
 			Interval:      30,
-			Timeout:       5,
+			Timeout:       5000,
 			Retries:       3,
 			Path:          "/health",
 			ExpectedCodes: []int{200, 204},
@@ -166,8 +166,8 @@ func TestUpsertDNSRecordWithHealthCheck(t *testing.T) {
 	if retrieved.HealthCheck.Interval != 30 {
 		t.Errorf("health_check.interval esperado=30, got=%d", retrieved.HealthCheck.Interval)
 	}
-	if retrieved.HealthCheck.Timeout != 5 {
-		t.Errorf("health_check.timeout esperado=5, got=%d", retrieved.HealthCheck.Timeout)
+	if retrieved.HealthCheck.Timeout != 5000 {
+		t.Errorf("health_check.timeout_ms esperado=5000, got=%d", retrieved.HealthCheck.Timeout)
 	}
 	if retrieved.HealthCheck.Retries != 3 {
 		t.Errorf("health_check.retries esperado=3, got=%d", retrieved.HealthCheck.Retries)

@@ -61,13 +61,13 @@ Este proyecto construye un DNS propio. En lugar de ir directo a 8.8.8.8, las con
 
 ### Los cinco tipos de registro
 
-| Tipo         | Comportamiento                   | Ejemplo                                             |
-|--------------|----------------------------------|-----------------------------------------------------|
-| `single`     | Una sola IP, siempre la misma    | `single.test.local → 10.0.0.1`                      |
-| `multi`      | Varias IPs, rotación round-robin | Primera vez: 10.0.0.2, segunda: 10.0.0.3, …         |
-| `weight`     | Varias IPs con peso              | 70% de consultas → 10.0.0.5, 30% → 10.0.0.6         |
-| `geo`        | IPs por país del cliente         | Cliente en CR → 10.0.1.1, cliente en US → 10.0.1.2  |
-| `round-trip` | IP con menor latencia al cliente | El Health Checker más cercano eligió 10.0.0.3       |
+| Tipo         | Comportamiento                   | Ejemplo                                              |
+|--------------|----------------------------------|------------------------------------------------------|
+| `single`     | Una sola IP, siempre la misma    | `single.test.local → 8.8.8.8`                        |
+| `multi`      | Varias IPs, rotación round-robin | Primera vez: 8.8.8.8, segunda: 1.1.1.1, …            |
+| `weight`     | Varias IPs con peso              | 70% de consultas → 8.8.8.8, 30% → 1.1.1.1            |
+| `geo`        | IPs por país del cliente         | Cliente en CR → 8.8.8.8, cliente en US → 1.1.1.1    |
+| `round-trip` | IP con menor latencia al cliente | Health Checker eligió 8.8.8.8 (66ms vs 72ms)         |
 
 ---
 
@@ -556,11 +556,13 @@ python3 seed.py
 
 | Dominio | Tipo | IPs |
 |---|---|---|
-| `single.test.local` | single | 10.0.0.1 |
-| `multi.test.local` | multi | 10.0.0.2, 10.0.0.3, 10.0.0.4 |
-| `weight.test.local` | weight | 10.0.0.5 (70%), 10.0.0.6 (30%) |
-| `geo.test.local` | geo | CR → 10.0.1.1, US → 10.0.1.2 |
-| `round-trip.test.local` | round-trip | 10.0.0.8, 10.0.0.9, 10.0.0.10 |
+| `single.test.local` | single | 8.8.8.8 |
+| `multi.test.local` | multi | 8.8.8.8, 1.1.1.1, 8.8.4.4 |
+| `weight.test.local` | weight | 8.8.8.8 (70%), 1.1.1.1 (30%) |
+| `geo.test.local` | geo | CR → 8.8.8.8, US → 1.1.1.1 |
+| `roundtrip.test.local` | round-trip | 8.8.8.8, 1.1.1.1 |
+
+Las IPs son servidores DNS públicos reales. El Health Checker las verifica via TCP puerto 53 y las marca como healthy automáticamente.
 
 También carga entradas de IP-to-Country para que el tipo `geo` pueda determinar el país del cliente.
 
@@ -573,21 +575,21 @@ Asegurate de que el cluster y los pods estén corriendo (sección 5) antes de co
 ```bash
 # single → siempre la misma IP
 nslookup single.test.local 127.0.0.1
-# Address: 10.0.0.1
+# Address: 8.8.8.8
 
 # multi → round-robin (rota en cada consulta)
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.2
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.3
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.4
+nslookup multi.test.local 127.0.0.1   # → 8.8.8.8
+nslookup multi.test.local 127.0.0.1   # → 1.1.1.1
+nslookup multi.test.local 127.0.0.1   # → 8.8.4.4
 
 # weight → distribución probabilística (70/30)
-nslookup weight.test.local 127.0.0.1  # → 10.0.0.5 o 10.0.0.6
+nslookup weight.test.local 127.0.0.1  # → 8.8.8.8 (~70%) o 1.1.1.1 (~30%)
 
-# geo → IP según país del cliente
-nslookup geo.test.local 127.0.0.1     # → 10.0.1.1 si cliente es de CR
+# geo → IP según país del cliente (10.244.x.x mapeado a CR)
+nslookup geo.test.local 127.0.0.1     # → 8.8.8.8 (CR)
 
 # round-trip → IP con menor latencia según Health Checker
-nslookup round-trip.test.local 127.0.0.1
+nslookup roundtrip.test.local 127.0.0.1  # → 8.8.8.8 (menor latencia)
 
 # dominio externo → forward a 8.8.8.8
 nslookup github.com 127.0.0.1
@@ -604,14 +606,14 @@ Verás en tiempo real qué decisión tomó el interceptor por cada consulta:
 
 ```
 [query] 10.244.0.1 dominio=single.test.local
-[local] single.test.local → 10.0.0.1 (tipo=single)
+[local] single.test.local → 8.8.8.8 (tipo=single)
 
 [query] 10.244.0.1 dominio=multi.test.local
-[local] multi.test.local → 10.0.0.2 (tipo=multi)
+[local] multi.test.local → 8.8.8.8 (tipo=multi)
 
 [query] 10.244.0.1 dominio=geo.test.local
 [geo]   cliente 10.244.0.1 → país=CR
-[local] geo.test.local → 10.0.1.1 (tipo=geo)
+[local] geo.test.local → 8.8.8.8 (tipo=geo)
 
 [query] 10.244.0.1 dominio=github.com
 [fwd]   github.com → 8.8.8.8
@@ -635,7 +637,7 @@ Lanza 20 consultas simultáneas. Verificar en los logs que distribuye entre las 
 
 ```bash
 # Marcar IP como unhealthy
-curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":false,"latency_ms":0}'
+curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"8.8.8.8","checker_id":"test","healthy":false,"latency_ms":0}'
 
 # single.test.local ahora reenvía a 8.8.8.8 porque la IP está unhealthy
 nslookup single.test.local 127.0.0.1
@@ -651,7 +653,7 @@ Log esperado:
 Restaurar:
 
 ```bash
-curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":true,"latency_ms":5}'
+curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"8.8.8.8","checker_id":"test","healthy":true,"latency_ms":5}'
 ```
 
 ---

@@ -308,7 +308,7 @@ curl http://localhost:30080/health
 
 # Probar resolución DNS local (interceptor en NodePort 30053)
 nslookup -port=30053 single.test.local 127.0.0.1
-# Address: 10.0.0.1
+# Address: 8.8.8.8
 
 # Probar forward a 8.8.8.8
 nslookup -port=30053 github.com 127.0.0.1
@@ -429,8 +429,8 @@ curl -X POST http://localhost:30080/api/checkers \
 
 Todos los tipos de registro aceptan el campo opcional `health_check`, que define cómo el Health Checker debe probar las IPs. Tiene dos variantes:
 
-- **TCP:** `{"type":"tcp","interval":30,"timeout":5,"retries":3}`
-- **HTTP:** `{"type":"http","interval":30,"timeout":5,"retries":3,"path":"/health","expected_codes":[200,204]}`
+- **TCP:** `{"type":"tcp","interval_s":30,"timeout_ms":3000,"retries":3,"port":80}`
+- **HTTP:** `{"type":"http","interval_s":30,"timeout_ms":3000,"retries":3,"path":"/health","expected_codes":[200,204]}`
 
 **Ejemplo — POST /api/records (tipo geo con health check HTTP):**
 ```bash
@@ -440,10 +440,10 @@ curl -X POST http://localhost:30080/api/records \
     "domain": "geo.test.local",
     "type": "geo",
     "geo_ips": [
-      {"country": "CR", "ips": ["10.0.1.1", "10.0.1.2"]},
-      {"country": "US", "ips": ["10.0.2.1"]}
+      {"country": "CR", "ips": ["8.8.8.8"]},
+      {"country": "US", "ips": ["1.1.1.1"]}
     ],
-    "health_check": {"type":"http","interval":30,"timeout":5,"retries":3,"path":"/health","expected_codes":[200]}
+    "health_check": {"type":"tcp","interval_s":30,"timeout_ms":3000,"retries":3,"port":53}
   }'
 # {"ok":true,"domain":"geo.test.local"}
 ```
@@ -452,7 +452,7 @@ curl -X POST http://localhost:30080/api/records \
 ```bash
 curl -X POST http://localhost:30080/api/records \
   -H "Content-Type: application/json" \
-  -d '{"domain":"srv.local","type":"single","ip":"10.1.0.1","health_check":{"type":"tcp","interval":30,"timeout":5,"retries":3}}'
+  -d '{"domain":"srv.local","type":"single","ip":"8.8.8.8","health_check":{"type":"tcp","interval_s":30,"timeout_ms":3000,"retries":3,"port":53}}'
 # {"ok":true,"domain":"srv.local"}
 ```
 
@@ -767,25 +767,25 @@ El cluster de kind debe estar corriendo con ambos pods en estado `1/1 Running` (
 
 ```bash
 # single — siempre la misma IP
-nslookup -port=30053 single.test.local 127.0.0.1
-# Esperado: Address: 10.0.0.1
+nslookup single.test.local 127.0.0.1
+# Esperado: Address: 8.8.8.8
 
 # multi — round-robin cíclico
-nslookup -port=30053 multi.test.local 127.0.0.1   # 10.0.0.2
-nslookup -port=30053 multi.test.local 127.0.0.1   # 10.0.0.3
-nslookup -port=30053 multi.test.local 127.0.0.1   # 10.0.0.4
+nslookup multi.test.local 127.0.0.1   # 8.8.8.8
+nslookup multi.test.local 127.0.0.1   # 1.1.1.1
+nslookup multi.test.local 127.0.0.1   # 8.8.4.4
 
 # weight — distribución probabilística 70/30
-nslookup -port=30053 weight.test.local 127.0.0.1
-# Esperado: 10.0.0.5 (~70% de las veces) o 10.0.0.6 (~30%)
+nslookup weight.test.local 127.0.0.1
+# Esperado: 8.8.8.8 (~70% de las veces) o 1.1.1.1 (~30%)
 
-# geo — IP del país del cliente (requiere CIDR en ip_to_country)
-nslookup -port=30053 geo.test.local 127.0.0.1
-# Esperado: 10.0.1.1 si el cliente cae en CIDR de CR
+# geo — IP del país del cliente (10.244.x.x mapeado a CR)
+nslookup geo.test.local 127.0.0.1
+# Esperado: 8.8.8.8 (CR)
 
-# round-trip — primera IP healthy
-nslookup -port=30053 round-trip.test.local 127.0.0.1
-# Esperado: IP con menor latencia registrada por el Health Checker
+# round-trip — IP con menor latencia medida por el Health Checker
+nslookup roundtrip.test.local 127.0.0.1
+# Esperado: 8.8.8.8 (latencia ~66ms vs 1.1.1.1 ~72ms)
 
 # dominio externo — forward a 8.8.8.8
 nslookup -port=30053 github.com 127.0.0.1
@@ -957,10 +957,10 @@ main.c
 ```json
 {
   "type": "tcp",
-  "interval": 30,
-  "timeout": 5,
+  "interval_s": 30,
+  "timeout_ms": 3000,
   "retries": 3,
-  "port": 80
+  "port": 53
 }
 ```
 Abre una conexión TCP al host:puerto con timeout. Si `port` no está especificado, usa 80.
@@ -969,8 +969,8 @@ Abre una conexión TCP al host:puerto con timeout. Si `port` no está especifica
 ```json
 {
   "type": "http",
-  "interval": 30,
-  "timeout": 5,
+  "interval_s": 30,
+  "timeout_ms": 3000,
   "retries": 3,
   "path": "/health",
   "expected_codes": [200, 204],

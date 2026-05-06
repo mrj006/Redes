@@ -825,10 +825,13 @@ func dnsRecordToFirestore(record *DNSRecord) map[string]interface{} {
 	}
 	if record.HealthCheck != nil {
 		hcFields := map[string]interface{}{
-			"type":     map[string]interface{}{"stringValue": record.HealthCheck.Type},
-			"interval": map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Interval)},
-			"timeout":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Timeout)},
-			"retries":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Retries)},
+			"type":        map[string]interface{}{"stringValue": record.HealthCheck.Type},
+			"interval_s":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Interval)},
+			"timeout_ms":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Timeout)},
+			"retries":     map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Retries)},
+		}
+		if record.HealthCheck.Port > 0 {
+			hcFields["port"] = map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Port)}
 		}
 		if record.HealthCheck.Path != "" {
 			hcFields["path"] = map[string]interface{}{"stringValue": record.HealthCheck.Path}
