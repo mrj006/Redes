@@ -23,9 +23,10 @@ type Client struct {
 // HealthCheck defines how the Health Checker should probe the IPs of a record.
 type HealthCheck struct {
 	Type          string `json:"type"`                     // "tcp" or "http"
-	Interval      int    `json:"interval"`                 // seconds between probes
-	Timeout       int    `json:"timeout"`                  // seconds before probe times out
+	Interval      int    `json:"interval_s"`               // seconds between probes
+	Timeout       int    `json:"timeout_ms"`               // milliseconds before probe times out
 	Retries       int    `json:"retries"`                  // failed attempts before marking unhealthy
+	Port          int    `json:"port,omitempty"`           // TCP only: port to connect to
 	Path          string `json:"path,omitempty"`           // HTTP only: path to probe (e.g. "/health")
 	ExpectedCodes []int  `json:"expected_codes,omitempty"` // HTTP only: accepted HTTP status codes
 }
@@ -678,14 +679,17 @@ func parseHealthCheck(v interface{}) *HealthCheck {
 	if t, ok := innerFields["type"]; ok {
 		hc.Type = stringValue(t)
 	}
-	if iv, ok := innerFields["interval"]; ok {
+	if iv, ok := innerFields["interval_s"]; ok {
 		hc.Interval = intValue(iv)
 	}
-	if tv, ok := innerFields["timeout"]; ok {
+	if tv, ok := innerFields["timeout_ms"]; ok {
 		hc.Timeout = intValue(tv)
 	}
 	if rv, ok := innerFields["retries"]; ok {
 		hc.Retries = intValue(rv)
+	}
+	if portv, ok := innerFields["port"]; ok {
+		hc.Port = intValue(portv)
 	}
 	if pv, ok := innerFields["path"]; ok {
 		hc.Path = stringValue(pv)
