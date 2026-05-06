@@ -19,7 +19,7 @@ function buildEmptyData(type) {
   if (type === "multi")       return { ips: [""] };
   if (type === "round-trip")  return { ips: [""] };
   if (type === "weight")      return { weighted_ips: [{ ip: "", weight: 50 }] };
-  if (type === "geo")         return { geo_ips: [{ country: "", ips: [""] }] };
+  if (type === "geo")         return { geo_ips: [{ country: "CR", ips: [""] }] };
   return {};
 }
 

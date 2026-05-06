@@ -70,7 +70,7 @@ health-checker:
     HEALTH_CHECK_INTERVAL: "60"
 
 dns-ui:
-  enabled: false
+  enabled: true
   nameOverride: dns-ui
   namespace: dns-p1
   replicaCount: 1
@@ -80,5 +80,6 @@ dns-ui:
   service:
     port: 3000
     targetPort: 3000
+    nodePort: 30300
     protocol: TCP
     type: NodePort

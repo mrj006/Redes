@@ -141,12 +141,13 @@ const DNSRecordsPanel = ({ notify }) => {
   );
 };
 
-function buildBody({ domain, type, ip, ips, weighted_ips, geo_ips }) {
+function buildBody({ domain, type, ip, ips, weighted_ips, geo_ips, health_check }) {
   const body = { domain, type };
   if (type === "single")                          body.ip           = ip;
   if (type === "multi" || type === "round-trip")  body.ips          = (ips ?? []).filter(Boolean);
   if (type === "weight")                          body.weighted_ips = (weighted_ips ?? []).filter((w) => w.ip);
   if (type === "geo")                             body.geo_ips      = (geo_ips ?? []).filter((g) => g.country);
+  if (health_check)                               body.health_check = health_check;
   return body;
 }
 
