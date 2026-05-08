@@ -42,11 +42,13 @@ El CIDR `172.18.0.0/16` es la red del bridge de Docker — es la IP de origen qu
 
 **Cambiar a CR (Costa Rica):**
 ```bash
+curl -s -X PUT http://localhost:30080/api/ip_to_country/10.244.0.0~16 -H "Content-Type: application/json" -d '{"country":"CR","lat":9.9281,"lon":-84.0907}'
 curl -s -X PUT http://localhost:30080/api/ip_to_country/172.18.0.0~16 -H "Content-Type: application/json" -d '{"country":"CR","lat":9.93,"lon":-84.08}'
 ```
 
 **Cambiar a US (Estados Unidos):**
 ```bash
+curl -s -X PUT http://localhost:30080/api/ip_to_country/10.244.0.0~16 -H "Content-Type: application/json" -d '{"country":"US","lat":40.7128,"lon":-74.0060}'
 curl -s -X PUT http://localhost:30080/api/ip_to_country/172.18.0.0~16 -H "Content-Type: application/json" -d '{"country":"US","lat":40.7128,"lon":-74.0060}'
 ```
 

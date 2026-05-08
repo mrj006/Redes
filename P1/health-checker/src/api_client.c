@@ -164,21 +164,27 @@ static void parse_record(const char* record_json, HealthTarget* t) {
                strcmp(type_buf, "round-trip") == 0) {
         t->ip_count = json_str_array(record_json, "ips", t->ips, MAX_IPS);
     } else if (strcmp(type_buf, "weight") == 0) {
-        /* weighted_ips: extraer solo las IPs del array de objetos */
-        const char* wpos = record_json;
+        /* weighted_ips: extraer solo las IPs del array de objetos, saltar vacías */
+        const char* wpos = strstr(record_json, "\"weighted_ips\":[");
         int count = 0;
-        while (count < MAX_IPS) {
-            wpos = strstr(wpos, "\"ip\":\"");
-            if (!wpos) break;
-            wpos += 6;
-            const char* end = strchr(wpos, '"');
-            if (!end) break;
-            size_t len = (size_t)(end - wpos);
-            if (len >= MAX_IP_LEN) len = MAX_IP_LEN - 1;
-            strncpy(t->ips[count], wpos, len);
-            t->ips[count][len] = '\0';
-            count++;
-            wpos = end + 1;
+        if (wpos) {
+            wpos += strlen("\"weighted_ips\":[");
+            const char* wend = strstr(wpos, "\"health_check\"");
+            if (!wend) wend = record_json + strlen(record_json);
+            while (count < MAX_IPS && wpos < wend) {
+                wpos = strstr(wpos, "\"ip\":\"");
+                if (!wpos || wpos >= wend) break;
+                wpos += 6;
+                const char* end = strchr(wpos, '"');
+                if (!end || end >= wend) break;
+                size_t len = (size_t)(end - wpos);
+                if (len > 0 && len < MAX_IP_LEN) {
+                    strncpy(t->ips[count], wpos, len);
+                    t->ips[count][len] = '\0';
+                    count++;
+                }
+                wpos = end + 1;
+            }
         }
         t->ip_count = count;
     } else if (strcmp(type_buf, "geo") == 0) {
