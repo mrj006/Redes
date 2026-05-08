@@ -6,6 +6,7 @@
 - Raúl Sanabria Marroquín — 2020182835
 - Israel Herrera Campos — 2017080060
 - Kendall Piedra Navarro — 2023164712
+- Jose Sequeira Chacon — 2019380131
 
 ---
 
