@@ -22,6 +22,7 @@ typedef struct {
     int  timeout_ms;
     int  retries;
     char basic_auth[MAX_AUTH_LEN];      /* "usuario:contrasena" o vacio */
+    char host[MAX_DOMAIN_LEN];          /* Host header HTTP, ej: "google.com" */
 } HealthTarget;
 
 typedef struct {
