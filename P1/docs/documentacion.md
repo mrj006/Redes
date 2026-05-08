@@ -95,6 +95,8 @@ sequenceDiagram
 | libcurl | 8.14 | Llamadas HTTP desde C++ y C al DNS API |
 | GoogleTest | 1.14 | Framework de pruebas unitarias del Interceptor |
 | Unity | 2.5.2 | Framework de pruebas unitarias del Health Checker |
+| Vitest | 1.6 | Framework de pruebas unitarias del DNS UI |
+| Testing Library | 16 | Utilidades de renderizado y consulta DOM para tests React |
 | CMake | 3.16+ | Build system del Interceptor y del Health Checker |
 | Firebase Firestore | REST API | Almacenamiento de registros DNS |
 | Docker | 24+ | Contenedorización de todos los servicios |
@@ -302,10 +304,9 @@ Aplicación web en React + Vite servida por nginx dentro del contenedor. nginx a
 
 ```
 dns-ui/
-├── Dockerfile                Build multi-etapa: Node (build Vite) → nginx (runtime)
-├── nginx.conf                Proxy /api/* → http://dns-api:8080, fallback index.html
+├── Dockerfile                Build multi-etapa: Node (tests + build Vite) → nginx (runtime)
 ├── package.json
-├── vite.config.js
+├── vite.config.js            Configura Vite y Vitest (jsdom, setupFiles)
 └── src/
     ├── main.jsx              Entry point React
     ├── App.jsx               Navegación entre paneles (sidebar)
@@ -319,12 +320,16 @@ dns-ui/
     │   ├── RecordRow.jsx      Fila de tabla para un registro DNS
     │   └── TypeBadge.jsx      Badge de color según tipo de registro
     ├── forms/
-    │   ├── DNSRecordForm.jsx  Formulario adaptativo según tipo de registro
-    │   └── IPCountryForm.jsx  Formulario para entradas CIDR → país
-    └── panels/
-        ├── DNSRecordsPanel.jsx   CRUD de registros DNS (todos los tipos)
-        ├── IPHealthPanel.jsx     Consulta de estado healthy/unhealthy por IP
-        └── IPToCountryPanel.jsx  CRUD de la tabla CIDR → país
+    │   └── DNSRecordForm.jsx  Formulario adaptativo según tipo de registro
+    ├── panels/
+    │   ├── DNSRecordsPanel.jsx   CRUD de registros DNS (todos los tipos)
+    │   ├── IPHealthPanel.jsx     Consulta de estado healthy/unhealthy por IP
+    │   └── IPToCountryPanel.jsx  CRUD de la tabla CIDR → país
+    └── tests/
+        ├── setup.js              Configura jest-dom matchers globales
+        ├── api.test.js           4 pruebas: GET, POST, PUT, DELETE del cliente HTTP
+        ├── FormFields.test.jsx   7 pruebas: Field, Btn, Select
+        └── DNSRecordForm.test.jsx  9 pruebas: cambio de tipo, health check, payload onSave
 ```
 
 #### Paneles disponibles
@@ -585,7 +590,7 @@ curl -X POST http://localhost:30080/api/records \
 
 ## 7. Pruebas realizadas
 
-El sistema cuenta con **56 pruebas** en total: 27 del DNS API (Go), 27 del DNS Interceptor (C++, incluyendo 11 de record selector) y 6 del Health Checker (C), más pruebas de integración end-to-end con tráfico DNS real.
+El sistema cuenta con **76 pruebas** en total: 27 del DNS API (Go), 27 del DNS Interceptor (C++), 6 del Health Checker (C) y 20 del DNS UI (Vitest + Testing Library), más pruebas de integración end-to-end con tráfico DNS real.
 
 ### Pruebas del DNS API (Go)
 
@@ -796,6 +801,65 @@ OK
 | `test_http_succeeds_for_google` | GET a `http://google.com/` con códigos esperados `{200, 301, 302}` → `reachable=true` |
 | `test_http_fails_for_wrong_expected_code` | Mismo host pero código esperado `{999}` → `reachable=false` |
 | `test_http_fails_on_unreachable_host` | GET a `http://192.0.2.1/` (host no enrutable) → `reachable=false`, `latency_ms=-1` |
+
+---
+
+### Pruebas del DNS UI (Vitest)
+
+#### Correr las pruebas
+
+```bash
+cd P1/dns-ui
+npm install
+npm test
+```
+
+Las pruebas también se ejecutan automáticamente durante el `docker build` antes del paso de compilación de Vite.
+
+**Salida esperada:**
+
+```
+✓ src/tests/api.test.js          (4 tests)
+✓ src/tests/FormFields.test.jsx  (7 tests)
+✓ src/tests/DNSRecordForm.test.jsx (9 tests)
+Test Files  3 passed (3)
+     Tests  20 passed (20)
+```
+
+#### Detalle de pruebas del cliente HTTP (api.test.js)
+
+| Prueba | Qué verifica |
+|---|---|
+| `api.get llama a fetch con la ruta correcta` | La URL construida incluye el path solicitado |
+| `api.post usa método POST y envía JSON` | Method=POST, Content-Type=application/json, body serializado |
+| `api.put usa método PUT` | Method=PUT |
+| `api.del usa método DELETE` | Method=DELETE |
+
+#### Detalle de pruebas de componentes (FormFields.test.jsx)
+
+| Prueba | Qué verifica |
+|---|---|
+| `Field muestra label y children` | El texto del label es visible en el DOM |
+| `Field muestra hint cuando se provee` | El texto de ayuda aparece bajo el campo |
+| `Field no renderiza hint cuando falta` | Sin hint, no se renderiza el párrafo |
+| `Btn ejecuta onClick al hacer clic` | El handler se llama exactamente una vez |
+| `Btn queda deshabilitado con disabled=true` | El botón no es interactivo |
+| `Btn no ejecuta onClick cuando está deshabilitado` | El handler no se llama |
+| `Select llama a onChange al seleccionar` | El evento de cambio se propaga |
+
+#### Detalle de pruebas del formulario (DNSRecordForm.test.jsx)
+
+| Prueba | Qué verifica |
+|---|---|
+| `muestra campo Dominio en modo creación` | El input de dominio aparece cuando no hay `initial` |
+| `oculta campo Dominio en modo edición` | El input de dominio no aparece cuando se pasa `initial` |
+| `al seleccionar "multi" muestra lista de IPs` | Cambiar tipo activa el editor de lista |
+| `al seleccionar "geo" muestra editor de países` | Cambiar tipo activa el editor de países |
+| `al seleccionar "weight" muestra IP y Peso` | Cambiar tipo activa el editor con pesos |
+| `al cambiar HC a TCP desaparece campo Path` | TCP limpia los campos exclusivos de HTTP |
+| `con HC HTTP aparecen Path y Códigos` | El estado inicial muestra los campos HTTP |
+| `onSave recibe payload correcto para single` | El payload incluye domain, type, ip y health_check |
+| `botón Guardar deshabilitado con saving=true` | Durante el guardado el botón no es interactivo |
 
 ---
 
