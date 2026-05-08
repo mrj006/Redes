@@ -68,11 +68,17 @@ def seed():
         "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
     })
 
+    # geo.test.local incluye varios países para demostrar geo-routing sin configuración manual.
+    # Para simular que el cliente viene de otro país durante la demo, cambiar el CIDR
+    # 10.244.0.0/16 en ip_to_country al código de país deseado (ver entradas abajo).
     upsert_document("dns_records", "geo.test.local", {
         "type": "geo",
         "geo_ips": [
             {"country": "CR", "ips": ["8.8.8.8"]},
-            {"country": "US", "ips": ["1.1.1.1"]}
+            {"country": "CO", "ips": ["1.1.1.1"]},
+            {"country": "MX", "ips": ["8.8.4.4"]},
+            {"country": "ES", "ips": ["9.9.9.9"]},
+            {"country": "default", "ips": ["208.67.222.222"]}
         ],
         "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
     })
@@ -83,7 +89,7 @@ def seed():
         "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
     })
 
-    for ip in ["8.8.8.8", "1.1.1.1", "8.8.4.4"]:
+    for ip in ["8.8.8.8", "1.1.1.1", "8.8.4.4", "9.9.9.9", "208.67.222.222"]:
         upsert_document("ip_health", ip, {
             "healthy": True,
             "votes": {"checker-1": True},
@@ -96,8 +102,21 @@ def seed():
         "last_seen": "2026-04-17T00:00:00Z"
     })
 
+    # 10.244.0.0/16 es el rango de IPs de los pods en kind — se mapea a CR por defecto.
+    # Para simular otro país durante la demo, cambiar este documento a CO, MX, ES, etc.
+    # Ejemplo: PUT /api/ip_to_country/10.244.0.0~16  {"country":"CO","lat":4.711,"lon":-74.072}
     upsert_document("ip_to_country", "10.244.0.0_16", {
         "country": "CR", "lat": 9.9281, "lon": -84.0907
+    })
+    # Rangos adicionales pre-cargados para referencia y pruebas manuales
+    upsert_document("ip_to_country", "10.100.0.0_24", {
+        "country": "CO", "lat": 4.7110, "lon": -74.0721
+    })
+    upsert_document("ip_to_country", "10.101.0.0_24", {
+        "country": "MX", "lat": 19.4326, "lon": -99.1332
+    })
+    upsert_document("ip_to_country", "10.102.0.0_24", {
+        "country": "ES", "lat": 40.4168, "lon": -3.7038
     })
 
     print("Seed completado.")
