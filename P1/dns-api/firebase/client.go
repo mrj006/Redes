@@ -23,9 +23,10 @@ type Client struct {
 // HealthCheck defines how the Health Checker should probe the IPs of a record.
 type HealthCheck struct {
 	Type          string `json:"type"`                     // "tcp" or "http"
-	Interval      int    `json:"interval"`                 // seconds between probes
-	Timeout       int    `json:"timeout"`                  // seconds before probe times out
+	Interval      int    `json:"interval_s"`               // seconds between probes
+	Timeout       int    `json:"timeout_ms"`               // milliseconds before probe times out
 	Retries       int    `json:"retries"`                  // failed attempts before marking unhealthy
+	Port          int    `json:"port,omitempty"`           // TCP only: port to connect to
 	Path          string `json:"path,omitempty"`           // HTTP only: path to probe (e.g. "/health")
 	ExpectedCodes []int  `json:"expected_codes,omitempty"` // HTTP only: accepted HTTP status codes
 	Username      string `json:"username,omitempty"`       // HTTP only: basic auth username
@@ -681,14 +682,17 @@ func parseHealthCheck(v interface{}) *HealthCheck {
 	if t, ok := innerFields["type"]; ok {
 		hc.Type = stringValue(t)
 	}
-	if iv, ok := innerFields["interval"]; ok {
+	if iv, ok := innerFields["interval_s"]; ok {
 		hc.Interval = intValue(iv)
 	}
-	if tv, ok := innerFields["timeout"]; ok {
+	if tv, ok := innerFields["timeout_ms"]; ok {
 		hc.Timeout = intValue(tv)
 	}
 	if rv, ok := innerFields["retries"]; ok {
 		hc.Retries = intValue(rv)
+	}
+	if portv, ok := innerFields["port"]; ok {
+		hc.Port = intValue(portv)
 	}
 	if pv, ok := innerFields["path"]; ok {
 		hc.Path = stringValue(pv)
@@ -833,10 +837,13 @@ func dnsRecordToFirestore(record *DNSRecord) map[string]interface{} {
 	}
 	if record.HealthCheck != nil {
 		hcFields := map[string]interface{}{
-			"type":     map[string]interface{}{"stringValue": record.HealthCheck.Type},
-			"interval": map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Interval)},
-			"timeout":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Timeout)},
-			"retries":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Retries)},
+			"type":        map[string]interface{}{"stringValue": record.HealthCheck.Type},
+			"interval_s":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Interval)},
+			"timeout_ms":  map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Timeout)},
+			"retries":     map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Retries)},
+		}
+		if record.HealthCheck.Port > 0 {
+			hcFields["port"] = map[string]interface{}{"integerValue": fmt.Sprintf("%d", record.HealthCheck.Port)}
 		}
 		if record.HealthCheck.Path != "" {
 			hcFields["path"] = map[string]interface{}{"stringValue": record.HealthCheck.Path}

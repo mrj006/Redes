@@ -12,5 +12,6 @@ spec:
       protocol: {{ $.Values.service.protocol }}
       port: {{ $.Values.service.port }}
       targetPort: {{ $.Values.service.targetPort }}
+      nodePort: {{ $.Values.service.nodePort }}
   type: {{ $.Values.service.type }}
 {{- end }}

@@ -61,13 +61,13 @@ Este proyecto construye un DNS propio. En lugar de ir directo a 8.8.8.8, las con
 
 ### Los cinco tipos de registro
 
-| Tipo         | Comportamiento                   | Ejemplo                                             |
-|--------------|----------------------------------|-----------------------------------------------------|
-| `single`     | Una sola IP, siempre la misma    | `single.test.local → 10.0.0.1`                      |
-| `multi`      | Varias IPs, rotación round-robin | Primera vez: 10.0.0.2, segunda: 10.0.0.3, …         |
-| `weight`     | Varias IPs con peso              | 70% de consultas → 10.0.0.5, 30% → 10.0.0.6         |
-| `geo`        | IPs por país del cliente         | Cliente en CR → 10.0.1.1, cliente en US → 10.0.1.2  |
-| `round-trip` | IP con menor latencia al cliente | El Health Checker más cercano eligió 10.0.0.3       |
+| Tipo         | Comportamiento                   | Ejemplo                                              |
+|--------------|----------------------------------|------------------------------------------------------|
+| `single`     | Una sola IP, siempre la misma    | `single.test.local → 8.8.8.8`                        |
+| `multi`      | Varias IPs, rotación round-robin | Primera vez: 8.8.8.8, segunda: 1.1.1.1, …            |
+| `weight`     | Varias IPs con peso              | 70% de consultas → 8.8.8.8, 30% → 1.1.1.1            |
+| `geo`        | IPs por país del cliente         | Cliente en CR → 8.8.8.8, cliente en US → 1.1.1.1    |
+| `round-trip` | IP con menor latencia al cliente | Health Checker eligió 8.8.8.8 (66ms vs 72ms)         |
 
 ---
 
@@ -85,7 +85,7 @@ P1/
 │       ├── dns-api/            ← subchart del DNS API
 │       ├── dns-interceptor/    ← subchart del interceptor
 │       ├── health-checker/     ← habilitado, imagen health-checker:latest
-│       └── dns-ui/             ← stub (habilitar cuando esté listo)
+│       └── dns-ui/             ← subchart de la interfaz web (habilitado)
 ├── dns-api/                    ← código Go del DNS API
 │   ├── Dockerfile
 │   ├── main.go
@@ -291,8 +291,6 @@ docker build -t health-checker:latest ./health-checker/
  => naming to dns-api:latest
 ```
 
-Para la DNS UI (cuando esté lista):
-
 ```bash
 docker build -t dns-ui:latest ./dns-ui/
 ```
@@ -305,17 +303,6 @@ A diferencia de Docker Desktop, kind necesita que las imágenes se carguen expl�
 kind load docker-image dns-api:latest --name redes-p1
 kind load docker-image dns-interceptor:latest --name redes-p1
 kind load docker-image health-checker:latest --name redes-p1
-```
-
-**Salida esperada:**
-```
-Image: "dns-api:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
-Image: "dns-interceptor:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
-Image: "health-checker:latest" with ID "sha256:..." not yet present on node "redes-p1-control-plane", loading...
-```
-
-Para la DNS UI:
-```bash
 kind load docker-image dns-ui:latest --name redes-p1
 ```
 
@@ -332,6 +319,7 @@ helm install redes-p1 redes-p1/ --namespace dns-p1 --create-namespace --set "dns
 - Despliega el DNS API con un Service NodePort en el puerto 30080.
 - Despliega el DNS Interceptor con un Service NodePort en el puerto 30053 UDP.
 - Despliega el Health Checker como daemon de monitoreo (registra la instancia en `POST /api/checkers` y reporta salud de IPs periódicamente).
+- Despliega la DNS UI con un Service NodePort en el puerto 30300. Accesible en `http://localhost:30300`.
 
 **Salida esperada:**
 ```
@@ -556,11 +544,13 @@ python3 seed.py
 
 | Dominio | Tipo | IPs |
 |---|---|---|
-| `single.test.local` | single | 10.0.0.1 |
-| `multi.test.local` | multi | 10.0.0.2, 10.0.0.3, 10.0.0.4 |
-| `weight.test.local` | weight | 10.0.0.5 (70%), 10.0.0.6 (30%) |
-| `geo.test.local` | geo | CR → 10.0.1.1, US → 10.0.1.2 |
-| `round-trip.test.local` | round-trip | 10.0.0.8, 10.0.0.9, 10.0.0.10 |
+| `single.test.local` | single | 8.8.8.8 |
+| `multi.test.local` | multi | 8.8.8.8, 1.1.1.1, 8.8.4.4 |
+| `weight.test.local` | weight | 8.8.8.8 (70%), 1.1.1.1 (30%) |
+| `geo.test.local` | geo | CR → 8.8.8.8, US → 1.1.1.1 |
+| `roundtrip.test.local` | round-trip | 8.8.8.8, 1.1.1.1 |
+
+Las IPs son servidores DNS públicos reales. El Health Checker las verifica via TCP puerto 53 y las marca como healthy automáticamente.
 
 También carga entradas de IP-to-Country para que el tipo `geo` pueda determinar el país del cliente.
 
@@ -573,21 +563,21 @@ Asegurate de que el cluster y los pods estén corriendo (sección 5) antes de co
 ```bash
 # single → siempre la misma IP
 nslookup single.test.local 127.0.0.1
-# Address: 10.0.0.1
+# Address: 8.8.8.8
 
 # multi → round-robin (rota en cada consulta)
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.2
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.3
-nslookup multi.test.local 127.0.0.1   # → 10.0.0.4
+nslookup multi.test.local 127.0.0.1   # → 8.8.8.8
+nslookup multi.test.local 127.0.0.1   # → 1.1.1.1
+nslookup multi.test.local 127.0.0.1   # → 8.8.4.4
 
 # weight → distribución probabilística (70/30)
-nslookup weight.test.local 127.0.0.1  # → 10.0.0.5 o 10.0.0.6
+nslookup weight.test.local 127.0.0.1  # → 8.8.8.8 (~70%) o 1.1.1.1 (~30%)
 
-# geo → IP según país del cliente
-nslookup geo.test.local 127.0.0.1     # → 10.0.1.1 si cliente es de CR
+# geo → IP según país del cliente (10.244.x.x mapeado a CR)
+nslookup geo.test.local 127.0.0.1     # → 8.8.8.8 (CR)
 
 # round-trip → IP con menor latencia según Health Checker
-nslookup round-trip.test.local 127.0.0.1
+nslookup roundtrip.test.local 127.0.0.1  # → 8.8.8.8 (menor latencia)
 
 # dominio externo → forward a 8.8.8.8
 nslookup github.com 127.0.0.1
@@ -604,14 +594,14 @@ Verás en tiempo real qué decisión tomó el interceptor por cada consulta:
 
 ```
 [query] 10.244.0.1 dominio=single.test.local
-[local] single.test.local → 10.0.0.1 (tipo=single)
+[local] single.test.local → 8.8.8.8 (tipo=single)
 
 [query] 10.244.0.1 dominio=multi.test.local
-[local] multi.test.local → 10.0.0.2 (tipo=multi)
+[local] multi.test.local → 8.8.8.8 (tipo=multi)
 
 [query] 10.244.0.1 dominio=geo.test.local
 [geo]   cliente 10.244.0.1 → país=CR
-[local] geo.test.local → 10.0.1.1 (tipo=geo)
+[local] geo.test.local → 8.8.8.8 (tipo=geo)
 
 [query] 10.244.0.1 dominio=github.com
 [fwd]   github.com → 8.8.8.8
@@ -635,7 +625,7 @@ Lanza 20 consultas simultáneas. Verificar en los logs que distribuye entre las 
 
 ```bash
 # Marcar IP como unhealthy
-curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":false,"latency_ms":0}'
+curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"8.8.8.8","checker_id":"test","healthy":false,"latency_ms":0}'
 
 # single.test.local ahora reenvía a 8.8.8.8 porque la IP está unhealthy
 nslookup single.test.local 127.0.0.1
@@ -651,7 +641,7 @@ Log esperado:
 Restaurar:
 
 ```bash
-curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"10.0.0.1","checker_id":"test","healthy":true,"latency_ms":5}'
+curl -X POST "http://localhost:30080/api/ip_health" -H "Content-Type: application/json" -d '{"ip":"8.8.8.8","checker_id":"test","healthy":true,"latency_ms":5}'
 ```
 
 ---
@@ -715,20 +705,23 @@ helm upgrade redes-p1 redes-p1/ \
   --set "health-checker.env.HEALTH_CHECK_INTERVAL=30"
 ```
 
-### Para el compañero de la DNS UI
+### DNS UI
 
-Tu frontend necesita apuntar al DNS API para hacer los CRUD de registros.
+La interfaz web está integrada en el chart y habilitada por defecto. Corre en nginx como proxy inverso: `/api/*` se reenvía al DNS API interno, el resto sirve el bundle React.
 
-La URL del DNS API desde dentro del cluster es `http://dns-api.dns-p1.svc.cluster.local:8080`. Desde tu máquina es `http://localhost:30080`.
+Accesible en `http://localhost:30300` una vez que el cluster esté activo.
 
-Los endpoints disponibles para la UI están en la sección [9. Referencia completa de endpoints](#9-referencia-completa-de-endpoints).
+**Paneles disponibles:**
+- **Registros DNS:** crear, editar y eliminar registros de todos los tipos (`single`, `multi`, `weight`, `geo`, `round-trip`) con configuración de health check.
+- **IP Health:** consultar estado healthy/unhealthy de cualquier IP con latencia por checker.
+- **IP → País:** CRUD de la tabla CIDR → país, con lookup rápido para verificar a qué país mapea una IP.
 
-**Para habilitar tu subchart en K8s:**
+Para reconstruir la imagen tras cambios en el frontend:
 
 ```bash
 docker build -t dns-ui:latest ./dns-ui/
 kind load docker-image dns-ui:latest --name redes-p1
-helm upgrade redes-p1 redes-p1/ --set "dns-api.env.FIREBASE_PROJECT_ID=dns-p1-redes" --set "dns-api.env.FIREBASE_API_KEY=AIzaSyCDMBWm2uqzpsA4KiIBSJcrwSnOtFzDuo8" --set dns-ui.enabled=true --set dns-ui.image.repository=dns-ui:latest
+kubectl rollout restart deployment/dns-ui -n dns-p1
 ```
 
 ---
@@ -1131,9 +1124,9 @@ El interceptor no hace UDP hacia 8.8.8.8 directamente porque:
 2. El API puede cachear, hacer retry, o cambiar el upstream DNS sin tocar el interceptor.
 3. El interceptor no necesita manejar dos protocolos (UDP cliente + UDP servidor).
 
-### ¿Por qué el Helm chart tiene `enabled: false` para dns-ui?
+### ¿Por qué el subchart dns-ui tiene un campo `enabled`?
 
-Para que el chart padre sea completo desde el inicio. Cuando el compañero de la DNS UI termine su componente, solo necesita cambiar `dns-ui.enabled: true` y apuntar a su imagen. El Health Checker ya está habilitado con `enabled: true` en `values.yaml` ya que su implementación está completa.
+El campo `enabled` en `values.yaml` permite activar o desactivar el despliegue del componente sin eliminar el subchart. Actualmente está en `true` — todos los cuatro componentes (DNS API, Interceptor, Health Checker y DNS UI) están activos por defecto.
 
 ### ¿Cómo funciona el round-trip con el Health Checker?
 
