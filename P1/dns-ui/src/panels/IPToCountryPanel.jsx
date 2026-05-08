@@ -18,6 +18,27 @@ const IPToCountryPanel = ({ notify }) => {
   const [lookupIp, setLookupIp]       = useState("");
   const [lookupResult, setLookupResult] = useState(null);
 
+  const [qcCidr, setQcCidr]       = useState("");
+  const [qcCountry, setQcCountry] = useState("");
+  const [qcSaving, setQcSaving]   = useState(false);
+
+  const handleQuickChange = async () => {
+    if (!qcCidr.trim() || !qcCountry.trim()) return;
+    setQcSaving(true);
+    try {
+      const encoded = qcCidr.trim().replace(/\//g, "~");
+      await api.put(`/api/ip_to_country/${encoded}`, {
+        country: qcCountry.trim().toUpperCase(),
+      });
+      notify(`CIDR '${qcCidr}' → ${qcCountry.toUpperCase()} aplicado`);
+      load();
+    } catch {
+      notify("Error cambiando país del CIDR", "error");
+    } finally {
+      setQcSaving(false);
+    }
+  };
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -169,6 +190,29 @@ const IPToCountryPanel = ({ notify }) => {
               → {lookupResult.country || "(sin registro)"}
             </span>
           )}
+        </div>
+      </div>
+
+      <div className="lookup-box" style={{ marginTop: 12 }}>
+        <p className="lookup-box-label">Cambiar país de un CIDR</p>
+        <div className="lookup-box-row">
+          <Input
+            value={qcCidr}
+            onChange={(e) => setQcCidr(e.target.value)}
+            placeholder="172.18.0.0/16"
+            style={{ maxWidth: 180 }}
+          />
+          <span style={{ color: "#888", fontSize: 13 }}>→</span>
+          <Input
+            value={qcCountry}
+            onChange={(e) => setQcCountry(e.target.value.toUpperCase())}
+            placeholder="CR"
+            maxLength={2}
+            style={{ maxWidth: 70 }}
+          />
+          <Btn variant="primary" onClick={handleQuickChange} disabled={qcSaving}>
+            {qcSaving ? "Aplicando…" : "Aplicar"}
+          </Btn>
         </div>
       </div>
 

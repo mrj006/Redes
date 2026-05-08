@@ -174,10 +174,21 @@ const HealthCheckEditor = ({ hc, onChange }) => {
       </Field>
 
       <div className="form-grid-2">
-        <Field label="Timeout (ms)" hint="ej: 5000 = 5 seg">
+        <Field
+          label="Timeout (ms)"
+          hint={hc.timeout_ms < 5000 ? "El timeout mínimo es 5000 ms (5 seg)" : "El timeout mínimo es 5000 ms (5 seg)"}
+        >
           <Input
-            type="number" value={hc.timeout_ms} min={500} max={30000}
+            type="number"
+            value={hc.timeout_ms}
+            min={5000}
+            max={30000}
+            style={hc.timeout_ms < 5000 ? { borderColor: "#e55", outline: "1px solid #e55" } : undefined}
             onChange={(e) => set("timeout_ms", Number(e.target.value))}
+            onBlur={(e) => {
+              const val = Number(e.target.value);
+              if (val < 5000) set("timeout_ms", 5000);
+            }}
           />
         </Field>
         <Field label="Reintentos">
@@ -219,11 +230,6 @@ const HealthCheckEditor = ({ hc, onChange }) => {
 };
 
 // Formulario principal 
-
-//   initial:objeto con los datos actuales (solo en modo edición)
-//   onSave: payload listo para enviar al API
-//   onCancel: callback para cerrar sin guardar
-//   saving: boolean para deshabilitar el botón mientras guarda
 const DNSRecordForm = ({ initial, onSave, onCancel, saving }) => {
   const isEdit = !!initial;
 
@@ -242,7 +248,13 @@ const DNSRecordForm = ({ initial, onSave, onCancel, saving }) => {
     setData(buildEmptyData(newType));
   };
 
-  const handleSave = () => onSave({ domain, type, ...data, health_check: hc });
+  const handleSave = () => {
+    if (hc.timeout_ms < 5000) {
+      setHc((prev) => ({ ...prev, timeout_ms: 5000 }));
+      return;
+    }
+    onSave({ domain, type, ...data, health_check: hc });
+  };
 
   return (
     <div>

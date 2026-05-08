@@ -70,7 +70,6 @@ const DNSRecordsPanel = ({ notify }) => {
     }
   };
 
-  //  Filtra por búsqueda y convierte a array para mapear
   const filtered = Object.entries(records).filter(([domain]) =>
     domain.toLowerCase().includes(search.toLowerCase())
   );
