@@ -54,20 +54,38 @@ dns-interceptor:
 
 health-checker:
   enabled: true
-  nameOverride: health-checker
   namespace: dns-p1
-  replicaCount: 1
   image:
     repository: health-checker:latest
     pullPolicy: Never
   env:
     DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
-    CHECKER_ID: "checker-1"
-    CHECKER_LAT: "9.9281"
-    CHECKER_LON: "-84.0907"
-    CHECKER_COUNTRY: "CR"
-    CHECKER_CITY: "San Jose"
     HEALTH_CHECK_INTERVAL: "60"
+  checkers:
+    - name: health-checker-1
+      checker_id: "checker-1"
+      lat: "9.9281"
+      lon: "-84.0907"
+      country: "CR"
+      city: "San Jose"
+      latency_min_ms: "10"
+      latency_max_ms: "500"
+    - name: health-checker-2
+      checker_id: "checker-2"
+      lat: "40.7128"
+      lon: "-74.0060"
+      country: "US"
+      city: "New York"
+      latency_min_ms: "100"
+      latency_max_ms: "250"
+    - name: health-checker-3
+      checker_id: "checker-3"
+      lat: "51.5074"
+      lon: "-0.1278"
+      country: "UK"
+      city: "London"
+      latency_min_ms: "200"
+      latency_max_ms: "400"
 
 dns-ui:
   enabled: true

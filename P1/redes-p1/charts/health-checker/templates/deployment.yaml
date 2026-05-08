@@ -1,26 +1,43 @@
 {{- if $.Values.enabled }}
+{{- range $.Values.checkers }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  name: {{ .name }}
   namespace: {{ $.Values.namespace }}
 spec:
-  replicas: {{ $.Values.replicaCount }}
+  replicas: 1
   selector:
     matchLabels:
-      app: {{ $.Values.nameOverride | default $.Release.Name }}
+      app: {{ .name }}
   template:
     metadata:
       labels:
-        app: {{ $.Values.nameOverride | default $.Release.Name }}
+        app: {{ .name }}
     spec:
       containers:
-        - name: {{ $.Values.nameOverride | default $.Release.Name }}
+        - name: {{ .name }}
           image: "{{ $.Values.image.repository }}"
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
           env:
-            {{- range $key, $val := $.Values.env }}
-            - name: {{ $key }}
-              value: {{ $val | quote }}
-            {{- end }}
+            - name: DNS_API_URL
+              value: {{ $.Values.env.DNS_API_URL | quote }}
+            - name: HEALTH_CHECK_INTERVAL
+              value: {{ $.Values.env.HEALTH_CHECK_INTERVAL | quote }}
+            - name: CHECKER_ID
+              value: {{ .checker_id | quote }}
+            - name: CHECKER_LAT
+              value: {{ .lat | quote }}
+            - name: CHECKER_LON
+              value: {{ .lon | quote }}
+            - name: CHECKER_COUNTRY
+              value: {{ .country | quote }}
+            - name: CHECKER_CITY
+              value: {{ .city | quote }}
+            - name: LATENCY_MIN_MS
+              value: {{ .latency_min_ms | default "10" | quote }}
+            - name: LATENCY_MAX_MS
+              value: {{ .latency_max_ms | default "500" | quote }}
+{{- end }}
 {{- end }}

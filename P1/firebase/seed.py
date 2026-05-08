@@ -50,13 +50,13 @@ def seed():
     upsert_document("dns_records", "single.test.local", {
         "type": "single",
         "ip": "8.8.8.8",
-        "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
+        "health_check": {"type": "tcp", "port": 53, "timeout": 3000, "retries": 3, "interval": 30}
     })
 
     upsert_document("dns_records", "multi.test.local", {
         "type": "multi",
         "ips": ["8.8.8.8", "1.1.1.1", "8.8.4.4"],
-        "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
+        "health_check": {"type": "tcp", "port": 53, "timeout": 3000, "retries": 3, "interval": 30}
     })
 
     upsert_document("dns_records", "weight.test.local", {
@@ -65,7 +65,7 @@ def seed():
             {"ip": "8.8.8.8", "weight": 70},
             {"ip": "1.1.1.1", "weight": 30}
         ],
-        "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
+        "health_check": {"type": "tcp", "port": 53, "timeout": 3000, "retries": 3, "interval": 30}
     })
 
     # geo.test.local incluye varios países para demostrar geo-routing sin configuración manual.
@@ -80,13 +80,13 @@ def seed():
             {"country": "ES", "ips": ["9.9.9.9"]},
             {"country": "default", "ips": ["208.67.222.222"]}
         ],
-        "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
+        "health_check": {"type": "tcp", "port": 53, "timeout": 3000, "retries": 3, "interval": 30}
     })
 
     upsert_document("dns_records", "roundtrip.test.local", {
         "type": "round-trip",
         "ips": ["8.8.8.8", "1.1.1.1"],
-        "health_check": {"type": "tcp", "port": 53, "timeout_ms": 3000, "retries": 3, "interval_s": 30}
+        "health_check": {"type": "tcp", "port": 53, "timeout": 3000, "retries": 3, "interval": 30}
     })
 
     for ip in ["8.8.8.8", "1.1.1.1", "8.8.4.4", "9.9.9.9", "208.67.222.222"]:

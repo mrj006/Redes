@@ -55,26 +55,39 @@ static std::string pick_round_trip(const std::vector<std::string>& ips,
             break;
         }
     }
-    // Fallback: primer checker disponible.
-    if (best_checker_id.empty() && !checkers.empty())
-        best_checker_id = checkers[0].id;
-
-    // 2. Seleccionar la IP healthy con menor latencia medida por ese checker.
+    // 2. Seleccionar IP según el checker encontrado, o mínimo global si no hay match.
     std::string best_ip;
     double best_latency = 1e18;
+
+    if (best_checker_id.empty()) {
+        // Fallback: mínimo global sobre todos los checkers y todas las IPs healthy.
+        for (const auto& ip : ips) {
+            if (!api->ip_is_healthy(ip)) continue;
+            auto latencies = api->get_ip_latencies(ip);
+            for (const auto& kv : latencies) {
+                if (kv.second < best_latency) {
+                    best_latency = kv.second;
+                    best_ip      = ip;
+                }
+            }
+        }
+        if (!best_ip.empty()) return best_ip;
+        for (const auto& ip : ips)
+            if (api->ip_is_healthy(ip)) return ip;
+        return ips.front();
+    }
+
+    // Match por país: usar latencias del checker más cercano.
     for (const auto& ip : ips) {
         if (!api->ip_is_healthy(ip)) continue;
-        if (!best_checker_id.empty()) {
-            auto latencies = api->get_ip_latencies(ip);
-            auto it = latencies.find(best_checker_id);
-            if (it != latencies.end() && it->second < best_latency) {
-                best_latency = it->second;
-                best_ip      = ip;
-            }
+        auto latencies = api->get_ip_latencies(ip);
+        auto it = latencies.find(best_checker_id);
+        if (it != latencies.end() && it->second < best_latency) {
+            best_latency = it->second;
+            best_ip      = ip;
         }
     }
 
-    // Fallback: primera IP healthy sin importar latencia.
     if (best_ip.empty()) {
         for (const auto& ip : ips)
             if (api->ip_is_healthy(ip)) return ip;

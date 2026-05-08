@@ -1,7 +1,6 @@
 enabled: true
 namespace: dns-p1
 nameOverride: ""
-replicaCount: 1
 
 image:
   repository: health-checker:latest
@@ -9,9 +8,14 @@ image:
 
 env:
   DNS_API_URL: "http://dns-api.dns-p1.svc.cluster.local:8080"
-  CHECKER_ID: "checker-1"
-  CHECKER_LAT: "9.9281"
-  CHECKER_LON: "-84.0907"
-  CHECKER_COUNTRY: "CR"
-  CHECKER_CITY: "San Jose"
   HEALTH_CHECK_INTERVAL: "60"
+
+checkers:
+  - name: health-checker-1
+    checker_id: "checker-1"
+    lat: "9.9281"
+    lon: "-84.0907"
+    country: "CR"
+    city: "San Jose"
+    latency_min_ms: "10"
+    latency_max_ms: "500"
