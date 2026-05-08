@@ -10,6 +10,7 @@ COPY . .
 ARG VITE_API_URL=http://dns-api:8080
 ENV VITE_API_URL=$VITE_API_URL
 
+RUN npm test
 RUN npm run build
 
 
