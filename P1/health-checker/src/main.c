@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char* required_env(const char* key) {
@@ -32,9 +33,18 @@ int main(void) {
     double lon = atof(env_or("CHECKER_LON", "0.0"));
     int interval = atoi(env_or("HEALTH_CHECK_INTERVAL", "60"));
 
+    int lat_min = atoi(env_or("LATENCY_MIN_MS", "10"));
+    int lat_max = atoi(env_or("LATENCY_MAX_MS", "500"));
+    if (lat_max <= lat_min) lat_max = lat_min + 490;
+
+    unsigned seed = (unsigned)time(NULL);
+    for (const char* p = checker_id; *p; p++) seed = seed * 31 + (unsigned char)*p;
+    srand(seed);
+
     printf("health-checker iniciado\n");
     printf("  checker_id=%s country=%s city=%s lat=%.4f lon=%.4f intervalo=%ds\n",
            checker_id, country, city, lat, lon, interval);
+    printf("  latencia simulada: uniforme [%d, %d] ms\n", lat_min, lat_max);
 
     /* Registrar este checker en el DNS API */
     if (api_register_checker(api_url, checker_id, lat, lon, country, city) != 0) {
@@ -80,6 +90,9 @@ int main(void) {
 
                     if (r.reachable) { best = r; break; }
                 }
+
+                if (best.reachable)
+                    best.latency_ms = lat_min + rand() % (lat_max - lat_min + 1);
 
                 printf("  [%s] %s (%s): %s latencia=%ldms\n",
                        t->check_type,

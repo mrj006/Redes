@@ -35,5 +35,9 @@ spec:
               value: {{ .country | quote }}
             - name: CHECKER_CITY
               value: {{ .city | quote }}
+            - name: LATENCY_MIN_MS
+              value: {{ .latency_min_ms | default "10" | quote }}
+            - name: LATENCY_MAX_MS
+              value: {{ .latency_max_ms | default "500" | quote }}
 {{- end }}
 {{- end }}

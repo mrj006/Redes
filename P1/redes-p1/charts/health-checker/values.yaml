@@ -17,3 +17,5 @@ checkers:
     lon: "-84.0907"
     country: "CR"
     city: "San Jose"
+    latency_min_ms: "10"
+    latency_max_ms: "500"
