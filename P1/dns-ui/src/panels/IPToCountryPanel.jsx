@@ -15,22 +15,60 @@ const IPToCountryPanel = ({ notify }) => {
   const [saving, setSaving]       = useState(false);
   const [search, setSearch]       = useState("");
 
-  const [lookupIp, setLookupIp]       = useState("");
+  const [lookupIp, setLookupIp]         = useState("");
   const [lookupResult, setLookupResult] = useState(null);
 
-  const [qcCidr, setQcCidr]       = useState("");
+  // Widget cambio de país por CIDR
+  const [qcCidr,    setQcCidr]    = useState("");
   const [qcCountry, setQcCountry] = useState("");
-  const [qcSaving, setQcSaving]   = useState(false);
+  const [qcLat,     setQcLat]     = useState("");
+  const [qcLon,     setQcLon]     = useState("");
+  const [qcSaving,  setQcSaving]  = useState(false);
+  const [qcErrors,  setQcErrors]  = useState({});
+
+  const CIDR_SUGGESTIONS = ["172.18.0.0/16", "10.244.0.0/16"];
+
+  const validateQc = () => {
+    const errs = {};
+    if (!qcCidr.trim()) {
+      errs.cidr = "Requerido";
+    } else if (!/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(qcCidr.trim())) {
+      errs.cidr = "Formato inválido (ej: 172.18.0.0/16)";
+    }
+    if (!qcCountry.trim()) {
+      errs.country = "Requerido";
+    } else if (!/^[A-Z]{2}$/.test(qcCountry.trim().toUpperCase())) {
+      errs.country = "Debe ser exactamente 2 letras (ej: CR)";
+    }
+    const lat = parseFloat(qcLat);
+    if (qcLat === "" || isNaN(lat)) {
+      errs.lat = "Requerido";
+    } else if (lat < -90 || lat > 90) {
+      errs.lat = "Entre -90 y 90";
+    }
+    const lon = parseFloat(qcLon);
+    if (qcLon === "" || isNaN(lon)) {
+      errs.lon = "Requerido";
+    } else if (lon < -180 || lon > 180) {
+      errs.lon = "Entre -180 y 180";
+    }
+    return errs;
+  };
 
   const handleQuickChange = async () => {
-    if (!qcCidr.trim() || !qcCountry.trim()) return;
+    const errs = validateQc();
+    setQcErrors(errs);
+    if (Object.keys(errs).length > 0) return;
     setQcSaving(true);
     try {
       const encoded = qcCidr.trim().replace(/\//g, "~");
       await api.put(`/api/ip_to_country/${encoded}`, {
         country: qcCountry.trim().toUpperCase(),
+        lat:     parseFloat(qcLat),
+        lon:     parseFloat(qcLon),
       });
       notify(`CIDR '${qcCidr}' → ${qcCountry.toUpperCase()} aplicado`);
+      setQcErrors({});
       load();
     } catch {
       notify("Error cambiando país del CIDR", "error");
@@ -195,21 +233,68 @@ const IPToCountryPanel = ({ notify }) => {
 
       <div className="lookup-box" style={{ marginTop: 12 }}>
         <p className="lookup-box-label">Cambiar país de un CIDR</p>
-        <div className="lookup-box-row">
-          <Input
-            value={qcCidr}
-            onChange={(e) => setQcCidr(e.target.value)}
-            placeholder="172.18.0.0/16"
-            style={{ maxWidth: 180 }}
-          />
-          <span style={{ color: "#888", fontSize: 13 }}>→</span>
-          <Input
-            value={qcCountry}
-            onChange={(e) => setQcCountry(e.target.value.toUpperCase())}
-            placeholder="CR"
-            maxLength={2}
-            style={{ maxWidth: 70 }}
-          />
+
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 8 }}>
+          <div>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <Input
+                value={qcCidr}
+                onChange={(e) => { setQcCidr(e.target.value); setQcErrors((p) => ({ ...p, cidr: null })); }}
+                placeholder="172.18.0.0/16"
+                style={{ maxWidth: 180, borderColor: qcErrors.cidr ? "#e55" : undefined }}
+              />
+              <div style={{ display: "flex", gap: 4 }}>
+                {CIDR_SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => { setQcCidr(s); setQcErrors((p) => ({ ...p, cidr: null })); }}
+                    style={{ fontSize: 11, padding: "2px 6px", cursor: "pointer", borderRadius: 4,
+                      background: qcCidr === s ? "#3b82f6" : "#2a2a2a", color: qcCidr === s ? "#fff" : "#aaa",
+                      border: "1px solid #444" }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {qcErrors.cidr && <p className="field-hint" style={{ color: "#e55", marginTop: 2 }}>{qcErrors.cidr}</p>}
+          </div>
+
+          <span style={{ color: "#888", fontSize: 18, lineHeight: "34px" }}>→</span>
+
+          <div>
+            <Input
+              value={qcCountry}
+              onChange={(e) => { setQcCountry(e.target.value.toUpperCase()); setQcErrors((p) => ({ ...p, country: null })); }}
+              placeholder="CR"
+              maxLength={2}
+              style={{ maxWidth: 60, borderColor: qcErrors.country ? "#e55" : undefined }}
+            />
+            {qcErrors.country && <p className="field-hint" style={{ color: "#e55", marginTop: 2 }}>{qcErrors.country}</p>}
+          </div>
+
+          <div>
+            <Input
+              type="number"
+              value={qcLat}
+              onChange={(e) => { setQcLat(e.target.value); setQcErrors((p) => ({ ...p, lat: null })); }}
+              placeholder="Lat (ej: 9.93)"
+              style={{ maxWidth: 140, borderColor: qcErrors.lat ? "#e55" : undefined }}
+            />
+            {qcErrors.lat && <p className="field-hint" style={{ color: "#e55", marginTop: 2 }}>{qcErrors.lat}</p>}
+          </div>
+
+          <div>
+            <Input
+              type="number"
+              value={qcLon}
+              onChange={(e) => { setQcLon(e.target.value); setQcErrors((p) => ({ ...p, lon: null })); }}
+              placeholder="Lon (ej: -84.08)"
+              style={{ maxWidth: 140, borderColor: qcErrors.lon ? "#e55" : undefined }}
+            />
+            {qcErrors.lon && <p className="field-hint" style={{ color: "#e55", marginTop: 2 }}>{qcErrors.lon}</p>}
+          </div>
+
           <Btn variant="primary" onClick={handleQuickChange} disabled={qcSaving}>
             {qcSaving ? "Aplicando…" : "Aplicar"}
           </Btn>
