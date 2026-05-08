@@ -26,7 +26,7 @@ const IPToCountryPanel = ({ notify }) => {
   const [qcSaving,  setQcSaving]  = useState(false);
   const [qcErrors,  setQcErrors]  = useState({});
 
-  const CIDR_SUGGESTIONS = ["172.18.0.0/16", "10.244.0.0/16"];
+  const CIDR_OPTIONS = ["172.18.0.0/16", "10.244.0.0/16"];
 
   const validateQc = () => {
     const errs = {};
@@ -67,7 +67,7 @@ const IPToCountryPanel = ({ notify }) => {
         lat:     parseFloat(qcLat),
         lon:     parseFloat(qcLon),
       });
-      notify(`CIDR '${qcCidr}' → ${qcCountry.toUpperCase()} aplicado`);
+      notify(`CIDR '${qcCidr}' -> ${qcCountry.toUpperCase()} aplicado`);
       setQcErrors({});
       load();
     } catch {
@@ -233,30 +233,20 @@ const IPToCountryPanel = ({ notify }) => {
 
       <div className="lookup-box" style={{ marginTop: 12 }}>
         <p className="lookup-box-label">Cambiar país de un CIDR</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 8 }}>
           <div>
-            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <Input
-                value={qcCidr}
-                onChange={(e) => { setQcCidr(e.target.value); setQcErrors((p) => ({ ...p, cidr: null })); }}
-                placeholder="172.18.0.0/16"
-                style={{ maxWidth: 180, borderColor: qcErrors.cidr ? "#e55" : undefined }}
-              />
-              <div style={{ display: "flex", gap: 4 }}>
-                {CIDR_SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => { setQcCidr(s); setQcErrors((p) => ({ ...p, cidr: null })); }}
-                    style={{ fontSize: 11, padding: "2px 6px", cursor: "pointer", borderRadius: 4,
-                      background: qcCidr === s ? "#3b82f6" : "#2a2a2a", color: qcCidr === s ? "#fff" : "#aaa",
-                      border: "1px solid #444" }}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <select
+              value={qcCidr}
+              onChange={(e) => { setQcCidr(e.target.value); setQcErrors((p) => ({ ...p, cidr: null })); }}
+              className="input"
+              style={{ maxWidth: 200, cursor: "pointer", borderColor: qcErrors.cidr ? "#e55" : undefined }}
+            >
+              <option value="">Seleccionar CIDR…</option>
+              {CIDR_OPTIONS.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
             {qcErrors.cidr && <p className="field-hint" style={{ color: "#e55", marginTop: 2 }}>{qcErrors.cidr}</p>}
           </div>
 
