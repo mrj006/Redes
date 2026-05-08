@@ -8,4 +8,5 @@
 CheckResult http_check(const char* base_url, const char* path,
                        int timeout_ms,
                        const int* expected_codes, int n_codes,
-                       const char* basic_auth);
+                       const char* basic_auth,
+                       const char* host);

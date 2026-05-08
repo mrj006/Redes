@@ -220,6 +220,7 @@ static void parse_record(const char* record_json, HealthTarget* t) {
     t->expected_codes[0] = 200;
     t->n_expected_codes  = 1;
     t->basic_auth[0]     = '\0';
+    t->host[0]           = '\0';
     strncpy(t->check_type, "tcp", 4);
 
     const char* hc = strstr(record_json, "\"health_check\":{");
@@ -255,6 +256,10 @@ static void parse_record(const char* record_json, HealthTarget* t) {
             username[0]) {
             snprintf(t->basic_auth, MAX_AUTH_LEN, "%s:%s", username, password);
         }
+
+        char host[MAX_DOMAIN_LEN] = {0};
+        if (json_str(hc, "host", host, sizeof(host)) == 0 && host[0])
+            strncpy(t->host, host, MAX_DOMAIN_LEN - 1);
     }
 }
 

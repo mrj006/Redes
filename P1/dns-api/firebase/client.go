@@ -28,6 +28,9 @@ type HealthCheck struct {
 	Retries       int    `json:"retries"`                  // failed attempts before marking unhealthy
 	Path          string `json:"path,omitempty"`           // HTTP only: path to probe (e.g. "/health")
 	ExpectedCodes []int  `json:"expected_codes,omitempty"` // HTTP only: accepted HTTP status codes
+	Username      string `json:"username,omitempty"`       // HTTP only: basic auth username
+	Password      string `json:"password,omitempty"`       // HTTP only: basic auth password
+	Host          string `json:"host,omitempty"`           // HTTP only: custom Host header
 }
 
 // DNSRecord represents a document from the dns_records collection.
@@ -693,6 +696,15 @@ func parseHealthCheck(v interface{}) *HealthCheck {
 	if cv, ok := innerFields["expected_codes"]; ok {
 		hc.ExpectedCodes = arrayIntValues(cv)
 	}
+	if uv, ok := innerFields["username"]; ok {
+		hc.Username = stringValue(uv)
+	}
+	if pv, ok := innerFields["password"]; ok {
+		hc.Password = stringValue(pv)
+	}
+	if hv, ok := innerFields["host"]; ok {
+		hc.Host = stringValue(hv)
+	}
 	return hc
 }
 
@@ -835,6 +847,15 @@ func dnsRecordToFirestore(record *DNSRecord) map[string]interface{} {
 				codeValues[i] = map[string]interface{}{"integerValue": fmt.Sprintf("%d", code)}
 			}
 			hcFields["expected_codes"] = map[string]interface{}{"arrayValue": map[string]interface{}{"values": codeValues}}
+		}
+		if record.HealthCheck.Username != "" {
+			hcFields["username"] = map[string]interface{}{"stringValue": record.HealthCheck.Username}
+		}
+		if record.HealthCheck.Password != "" {
+			hcFields["password"] = map[string]interface{}{"stringValue": record.HealthCheck.Password}
+		}
+		if record.HealthCheck.Host != "" {
+			hcFields["host"] = map[string]interface{}{"stringValue": record.HealthCheck.Host}
 		}
 		fields["health_check"] = map[string]interface{}{
 			"mapValue": map[string]interface{}{"fields": hcFields},

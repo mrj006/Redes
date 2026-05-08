@@ -10,7 +10,8 @@ static size_t discard_body(void* ptr, size_t size, size_t nmemb, void* data) {
 CheckResult http_check(const char* base_url, const char* path,
                        int timeout_ms,
                        const int* expected_codes, int n_codes,
-                       const char* basic_auth) {
+                       const char* basic_auth,
+                       const char* host) {
     CheckResult result = {false, -1};
 
     char url[2048];
@@ -18,6 +19,14 @@ CheckResult http_check(const char* base_url, const char* path,
 
     CURL* curl = curl_easy_init();
     if (!curl) return result;
+
+    struct curl_slist* headers = NULL;
+    if (host && host[0] != '\0') {
+        char host_header[512];
+        snprintf(host_header, sizeof(host_header), "Host: %s", host);
+        headers = curl_slist_append(headers, host_header);
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    }
 
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discard_body);
@@ -44,6 +53,7 @@ CheckResult http_check(const char* base_url, const char* path,
         }
     }
 
+    if (headers) curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
     return result;
 }

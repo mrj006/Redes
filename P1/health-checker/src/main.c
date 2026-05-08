@@ -71,7 +71,8 @@ int main(void) {
                         snprintf(base_url, sizeof(base_url), "http://%s", ip);
                         r = http_check(base_url, t->path, t->timeout_ms,
                                        t->expected_codes, t->n_expected_codes,
-                                       t->basic_auth[0] ? t->basic_auth : NULL);
+                                       t->basic_auth[0] ? t->basic_auth : NULL,
+                                       t->host[0] ? t->host : NULL);
                     } else {
                         /* TCP: usar puerto explícito o 80 por defecto */
                         r = tcp_check(ip, t->port > 0 ? t->port : 80, t->timeout_ms);
