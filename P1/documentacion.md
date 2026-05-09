@@ -8,8 +8,8 @@
 | Integrante | Carné |
 | --- | --- |
 | _Israel Antonio Herrera Campos_ | _2017080060_ |
-| _Raúl Sanabria Marroquín_ | _2020182835_ |
 | _Kendall Josué Piedra Navarro_ | _2023164712_ |
+| _Raúl Sanabria Marroquín_ | _2020182835_ |
 | _Jose Pablo Sequeira Chacón_ | _2019380131_ |
 
 **Fecha:** Mayo 2026
