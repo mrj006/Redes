@@ -1,0 +1,13 @@
+nameOverride: ""
+
+image:
+  repository: mrj006/dns_ui
+  tag: latest@sha256:ce7e1c2288b7d65e7b71429619b13dd93b739a681b6a4cc389a30996f47e5c2f
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 80
+  protocol: TCP
