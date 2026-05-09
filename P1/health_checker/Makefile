@@ -10,7 +10,7 @@ OBJS    = $(SRCS:.c=.o)
 CJSON_VERSION = v1.7.18
 CJSON_BASE    = https://raw.githubusercontent.com/DaveGamble/cJSON/$(CJSON_VERSION)
 
-.PHONY: all clean distclean
+.PHONY: all clean distclean test test-clean
 
 all: $(TARGET)
 
@@ -55,3 +55,20 @@ clean:
 
 distclean: clean
 	rm -f cJSON.h cJSON.c
+
+# --- pruebas unitarias (no corren en el Dockerfile) ---
+
+test_thread_pool: test_thread_pool.c thread_pool.o test_runner.h
+	$(CC) $(CFLAGS) -o $@ test_thread_pool.c thread_pool.o $(LDFLAGS)
+
+test_fetcher: test_fetcher.c cJSON.h cJSON.c test_runner.h
+	$(CC) $(CFLAGS) -o $@ test_fetcher.c $(LDFLAGS)
+
+test_checker: test_checker.c cJSON.h cJSON.c test_runner.h
+	$(CC) $(CFLAGS) -o $@ test_checker.c $(LDFLAGS)
+
+test: test_thread_pool test_fetcher test_checker
+	./test_thread_pool && ./test_fetcher && ./test_checker
+
+test-clean:
+	rm -f test_thread_pool test_fetcher test_checker
