@@ -1111,6 +1111,15 @@ curl "http://localhost:8080/api/get_records" | python3 -m json.tool
 
 **Resultado esperado:** El campo `healthy` de la entrada `10.0.0.1` cambia a `false`.
 
+**Resultado observado:**
+
+![Health Checker — ciclo de verificación](imgs/health_checkers.png)
+
+El ciclo muestra dos escenarios simultáneos:
+
+- **Caso exitoso:** `roundtrip.example.com`, `regular.example.com` y `geo.example.com` obtienen 4/4 votos UP. Los 4 workers confirman que los servicios responden correctamente vía TCP o HTTP.
+- **Caso fallido:** `wikipedia.com` obtiene 0/4 votos UP. El puerto 53 TCP no está abierto en ese servidor, por lo que todos los workers reportan `Connection refused`. La mayoría simple (0 > 4/2 = false) marca el servicio como DOWN.
+
 ---
 
 #### Prueba 6: Verificación del API con Postman/curl
