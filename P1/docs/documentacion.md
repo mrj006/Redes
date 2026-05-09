@@ -1211,10 +1211,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El sistema autentica al usuario y lo redirige a `localhost:4200/records`.
 
-![Pantalla de login con credenciales ingresadas](P1_UI_1.png)
+![Pantalla de login con credenciales ingresadas](imgs/P1_UI_1.png)
 *P1_UI_1 — Pantalla de login con las credenciales ingresadas, antes de hacer click en Login.*
 
-![Pantalla de Records tras autenticación exitosa](P1_UI_2.png)
+![Pantalla de Records tras autenticación exitosa](imgs/P1_UI_2.png)
 *P1_UI_2 — Pantalla de DNS Records en `localhost:4200/records` tras autenticarse exitosamente.*
 
 ---
@@ -1233,10 +1233,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El registro `test-regular.com.` aparece en la tabla con TTL `60` y Custom Type `Regular`.
 
-![Formulario de creación de registro Regular lleno](P2_UI_1.png)
+![Formulario de creación de registro Regular lleno](imgs/P2_UI_1.png)
 *P2_UI_1 — Formulario Add Record con los datos del registro Regular completados.*
 
-![Tabla con el registro Regular creado](P2_UI_2.png)
+![Tabla con el registro Regular creado](imgs/P2_UI_2.png)
 *P2_UI_2 — Tabla de DNS Records mostrando el nuevo registro `test-regular.com.`*
 
 ##### Weight
@@ -1249,10 +1249,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El registro `test-weight.com` aparece en la tabla con Custom Type `Weight`.
 
-![Formulario de creación de registro Weight con dos entradas](P2_UI_3.png)
+![Formulario de creación de registro Weight con dos entradas](imgs/P2_UI_3.png)
 *P2_UI_3 — Formulario Add Record con las dos IPs y sus pesos configurados (70 y 30).*
 
-![Tabla con el registro Weight creado](P2_UI_4.png)
+![Tabla con el registro Weight creado](imgs/P2_UI_4.png)
 *P2_UI_4 — Tabla de DNS Records mostrando el nuevo registro `test-weight.com`.*
 
 ##### Geo
@@ -1265,10 +1265,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El registro `test-geo.com.` aparece en la tabla con Custom Type `Geo`.
 
-![Formulario de creación de registro Geo con IPs por país](P2_UI_5.png)
+![Formulario de creación de registro Geo con IPs por país](imgs/P2_UI_5.png)
 *P2_UI_5 — Formulario Add Record con las entradas Geo para CR (`192.168.1.1`) y US (`192.168.1.2`).*
 
-![Tabla con el registro Geo creado](P2_UI_6.png)
+![Tabla con el registro Geo creado](imgs/P2_UI_6.png)
 *P2_UI_6 — Tabla de DNS Records mostrando el nuevo registro `test-geo.com.`*
 
 ##### RoundTrip
@@ -1281,10 +1281,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El sistema muestra el modal "Record added successfully" y el registro aparece en la tabla.
 
-![Formulario de creación de registro RoundTrip con dos entradas](P2_UI_7.png)
+![Formulario de creación de registro RoundTrip con dos entradas](imgs/P2_UI_7.png)
 *P2_UI_7 — Formulario Add Record con las dos IPs para el registro RoundTrip.*
 
-![Modal de confirmación de creación exitosa](P2_UI_8.png)
+![Modal de confirmación de creación exitosa](imgs/P2_UI_8.png)
 *P2_UI_8 — Modal "Record added successfully" confirmando la creación del registro `test-roundtrip.com.`*
 
 ---
@@ -1301,10 +1301,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El registro `test-regular.com.` aparece en la tabla con TTL actualizado a `120`.
 
-![Formulario de edición con TTL cambiado a 120](P3_UI_1.png)
+![Formulario de edición con TTL cambiado a 120](imgs/P3_UI_1.png)
 *P3_UI_1 — Formulario Edit Record de `test-regular.com.` con el TTL modificado a `120`, antes de guardar.*
 
-![Tabla con el TTL actualizado](P3_UI_2.png)
+![Tabla con el TTL actualizado](imgs/P3_UI_2.png)
 *P3_UI_2 — Tabla de DNS Records mostrando `test-regular.com.` con TTL `120` actualizado.*
 
 ---
@@ -1321,10 +1321,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El sistema muestra "Record deleted successfully" y el registro desaparece de la tabla.
 
-![Diálogo de confirmación de eliminación del navegador](P4_UI_1.png)
+![Diálogo de confirmación de eliminación del navegador](imgs/P4_UI_1.png)
 *P4_UI_1 — Diálogo nativo del navegador solicitando confirmación para eliminar `test-regular.com.`*
 
-![Modal de confirmación de eliminación exitosa](P4_UI_2.png)
+![Modal de confirmación de eliminación exitosa](imgs/P4_UI_2.png)
 *P4_UI_2 — Modal "Record deleted successfully" confirmando la eliminación del registro.*
 
 ---
@@ -1342,19 +1342,19 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** Las operaciones CRUD se realizan correctamente sobre las entradas IP2Location.
 
-![Tabla de IP2Location con entradas existentes](P5_UI_1.png)
+![Tabla de IP2Location con entradas existentes](imgs/P5_UI_1.png)
 *P5_UI_1 — Sección IP2Location mostrando las entradas existentes (`127.0.0.1` y `8.8.8.8`).*
 
-![Formulario Add Entry lleno](P5_UI_2.png)
+![Formulario Add Entry lleno](imgs/P5_UI_2.png)
 *P5_UI_2 — Formulario Add IP2Location Entry con IP `200.91.0.0`, Country `Costa Rica` y Code `CR`.*
 
-![Formulario Edit Entry con campo modificado](P5_UI_3.png)
+![Formulario Edit Entry con campo modificado](imgs/P5_UI_3.png)
 *P5_UI_3 — Formulario Edit IP2Location Entry de `200.91.0.0` con el campo Country modificado.*
 
-![Diálogo de confirmación de eliminación](P5_UI_4.png)
+![Diálogo de confirmación de eliminación](imgs/P5_UI_4.png)
 *P5_UI_4 — Diálogo del navegador solicitando confirmación para eliminar la entrada `200.91.0.0`.*
 
-![Modal de confirmación de eliminación exitosa](P5_UI_5.png)
+![Modal de confirmación de eliminación exitosa](imgs/P5_UI_5.png)
 *P5_UI_5 — Modal "IP2City record deleted successfully" confirmando la eliminación.*
 
 ---
@@ -1371,10 +1371,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El health check para `google.com` aparece en la tabla de HTTP Checks.
 
-![Formulario de HTTP Check completamente lleno](P6_UI_1.png)
+![Formulario de HTTP Check completamente lleno](imgs/P6_UI_1.png)
 *P6_UI_1 — Formulario de creación de HTTP Check con todos los campos completados.*
 
-![Tabla de HTTP Checks con el nuevo check](P6_UI_2.png)
+![Tabla de HTTP Checks con el nuevo check](imgs/P6_UI_2.png)
 *P6_UI_2 — Tabla de HTTP Checks mostrando el check creado para `google.com`.*
 
 ---
@@ -1391,10 +1391,10 @@ Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del s
 
 **Resultado esperado:** El health check TCP para `cloudflare.com.` aparece en la tabla de TCP Checks.
 
-![Formulario de TCP Check completamente lleno](P7_UI_1.png)
+![Formulario de TCP Check completamente lleno](imgs/P7_UI_1.png)
 *P7_UI_1 — Formulario de creación de TCP Check con todos los campos completados.*
 
-![Tabla de TCP Checks con el nuevo check](P7_UI_2.png)
+![Tabla de TCP Checks con el nuevo check](imgs/P7_UI_2.png)
 *P7_UI_2 — Tabla de TCP Checks mostrando el check creado para `cloudflare.com.` en el puerto `80`.*
 
 ---
