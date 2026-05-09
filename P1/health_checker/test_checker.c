@@ -86,10 +86,35 @@ static int test_ballot_create_single_voter(void)
     return 0;
 }
 
+static int test_ballot_create_http_def(void)
+{
+    check_def_t def = {0};
+    def.type    = CHECK_HTTP;
+    def.port    = 80;
+    def.timeout = DEFAULT_TIMEOUT;
+    def.status_code = 200;
+    snprintf(def.name, MAX_NAME_LEN, "api-http");
+    snprintf(def.ip,   MAX_IP_LEN,   "10.0.0.1");
+    snprintf(def.url,  MAX_URL_LEN,  "http://10.0.0.1/health");
+
+    check_ballot_t *ballot = ballot_create(&def, "http://api/update_health", 2);
+
+    TEST_ASSERT(ballot != NULL,                   "ballot_create con def HTTP deberia retornar no-NULL");
+    TEST_ASSERT(ballot->def.type == CHECK_HTTP,   "def.type deberia ser CHECK_HTTP");
+    TEST_ASSERT(ballot->def.status_code == 200,   "def.status_code deberia copiarse correctamente");
+    TEST_ASSERT(ballot->num_voters == 2,          "num_voters deberia ser 2");
+
+    pthread_mutex_destroy(&ballot->lock);
+    free(ballot->results);
+    free(ballot);
+    return 0;
+}
+
 int main(void)
 {
     RUN_TEST(test_ballot_create_valid);
     RUN_TEST(test_ballot_create_copies_def);
     RUN_TEST(test_ballot_create_single_voter);
+    RUN_TEST(test_ballot_create_http_def);
     TEST_RESULTS();
 }

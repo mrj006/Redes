@@ -10,7 +10,7 @@ OBJS    = $(SRCS:.c=.o)
 CJSON_VERSION = v1.7.18
 CJSON_BASE    = https://raw.githubusercontent.com/DaveGamble/cJSON/$(CJSON_VERSION)
 
-.PHONY: all clean distclean test test-clean
+.PHONY: all clean distclean test test-clean test_thread_pool test_fetcher test_checker test_main
 
 all: $(TARGET)
 
@@ -67,8 +67,12 @@ test_fetcher: test_fetcher.c cJSON.h cJSON.c test_runner.h
 test_checker: test_checker.c cJSON.h cJSON.c test_runner.h
 	$(CC) $(CFLAGS) -o $@ test_checker.c $(LDFLAGS)
 
-test: test_thread_pool test_fetcher test_checker
-	./test_thread_pool && ./test_fetcher && ./test_checker
+# test_main linkea los .o del proyecto para resolver simbolos de main.c
+test_main: test_main.c thread_pool.o fetcher.o checker.o reporter.o cJSON.o test_runner.h
+	$(CC) $(CFLAGS) -o $@ test_main.c thread_pool.o fetcher.o checker.o reporter.o cJSON.o $(LDFLAGS)
+
+test: test_thread_pool test_fetcher test_checker test_main
+	./test_thread_pool && ./test_fetcher && ./test_checker && ./test_main
 
 test-clean:
-	rm -f test_thread_pool test_fetcher test_checker
+	rm -f test_thread_pool test_fetcher test_checker test_main

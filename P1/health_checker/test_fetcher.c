@@ -117,13 +117,121 @@ static int test_parse_http_missing_url(void)
     return 0;
 }
 
+static int test_parse_tcp_port_zero(void)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(obj, "name", "servidor-puerto-cero");
+    cJSON_AddStringToObject(obj, "ip",   "1.2.3.4");
+    cJSON_AddNumberToObject(obj, "port", 0);
+
+    check_def_t d = {0};
+    int ret = parse_tcp(obj, 0, &d);
+    cJSON_Delete(obj);
+
+    TEST_ASSERT(ret != 0, "parse_tcp deberia fallar con port=0 (invalido, < 1)");
+    return 0;
+}
+
+static int test_parse_tcp_missing_name(void)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(obj, "ip",   "1.2.3.4");
+    cJSON_AddNumberToObject(obj, "port", 80);
+
+    check_def_t d = {0};
+    int ret = parse_tcp(obj, 0, &d);
+    cJSON_Delete(obj);
+
+    TEST_ASSERT(ret != 0, "parse_tcp deberia fallar cuando falta el campo name");
+    return 0;
+}
+
+static int test_parse_tcp_timeout_clamped(void)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(obj, "name",    "servidor-timeout-alto");
+    cJSON_AddStringToObject(obj, "ip",      "1.2.3.4");
+    cJSON_AddNumberToObject(obj, "port",    80);
+    cJSON_AddNumberToObject(obj, "timeout", 999999);
+
+    check_def_t d = {0};
+    int ret = parse_tcp(obj, 0, &d);
+    cJSON_Delete(obj);
+
+    TEST_ASSERT(ret == 0,                  "parse_tcp deberia retornar 0");
+    TEST_ASSERT(d.timeout == MAX_TIMEOUT,  "timeout deberia clampearse a MAX_TIMEOUT cuando se excede");
+    return 0;
+}
+
+static int test_parse_tcp_retries_clamped(void)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(obj, "name",    "servidor-retries-altos");
+    cJSON_AddStringToObject(obj, "ip",      "1.2.3.4");
+    cJSON_AddNumberToObject(obj, "port",    80);
+    cJSON_AddNumberToObject(obj, "retries", 999);
+
+    check_def_t d = {0};
+    int ret = parse_tcp(obj, 0, &d);
+    cJSON_Delete(obj);
+
+    TEST_ASSERT(ret == 0,                  "parse_tcp deberia retornar 0");
+    TEST_ASSERT(d.retries == MAX_RETRIES,  "retries deberia clampearse a MAX_RETRIES cuando se excede");
+    return 0;
+}
+
+static int test_parse_http_status_default(void)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(obj, "name", "api-sin-status");
+    cJSON_AddStringToObject(obj, "ip",   "10.0.0.2");
+    cJSON_AddNumberToObject(obj, "port", 80);
+    cJSON_AddStringToObject(obj, "url",  "http://10.0.0.2/health");
+
+    check_def_t d = {0};
+    int ret = parse_http(obj, 0, &d);
+    cJSON_Delete(obj);
+
+    TEST_ASSERT(ret == 0,              "parse_http deberia retornar 0");
+    TEST_ASSERT(d.status_code == 200,  "status_code deberia ser 200 por defecto cuando no se especifica");
+    return 0;
+}
+
+static int test_parse_http_with_auth(void)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(obj, "name",   "api-con-auth");
+    cJSON_AddStringToObject(obj, "ip",     "10.0.0.3");
+    cJSON_AddNumberToObject(obj, "port",   443);
+    cJSON_AddStringToObject(obj, "url",    "https://10.0.0.3/secure");
+    cJSON_AddTrueToObject(obj,   "auth");
+    cJSON_AddStringToObject(obj, "user",   "admin");
+    cJSON_AddStringToObject(obj, "pass",   "secreto");
+
+    check_def_t d = {0};
+    int ret = parse_http(obj, 0, &d);
+    cJSON_Delete(obj);
+
+    TEST_ASSERT(ret == 0,                           "parse_http deberia retornar 0 con auth valido");
+    TEST_ASSERT(d.auth == 1,                        "auth deberia ser 1");
+    TEST_ASSERT(strcmp(d.user, "admin")   == 0,     "user deberia copiarse correctamente");
+    TEST_ASSERT(strcmp(d.pass, "secreto") == 0,     "pass deberia copiarse correctamente");
+    return 0;
+}
+
 int main(void)
 {
     RUN_TEST(test_parse_tcp_valid);
     RUN_TEST(test_parse_tcp_missing_ip);
     RUN_TEST(test_parse_tcp_port_out_of_range);
     RUN_TEST(test_parse_tcp_defaults);
+    RUN_TEST(test_parse_tcp_port_zero);
+    RUN_TEST(test_parse_tcp_missing_name);
+    RUN_TEST(test_parse_tcp_timeout_clamped);
+    RUN_TEST(test_parse_tcp_retries_clamped);
     RUN_TEST(test_parse_http_valid);
     RUN_TEST(test_parse_http_missing_url);
+    RUN_TEST(test_parse_http_status_default);
+    RUN_TEST(test_parse_http_with_auth);
     TEST_RESULTS();
 }
