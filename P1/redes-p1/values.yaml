@@ -1,0 +1,17 @@
+api:
+  nameOverride: "dns-api"
+  service:
+    type: LoadBalancer
+    port: 8080
+
+interceptor:
+  nameOverride: "dns-interceptor"
+  service:
+    type: LoadBalancer
+    port: 5353
+
+ui:
+  nameOverride: "dns-ui"
+  service:
+    type: LoadBalancer
+    port: 80

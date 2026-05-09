@@ -1,0 +1,15 @@
+nameOverride: ""
+
+image:
+  repository: mrj006/health_checker
+  tag: latest@sha256:b858c1bfb274c16cf053d7591e5fe6855ce29d38567f6c2e5ad20cf295e893d4
+  pullPolicy: IfNotPresent
+
+env:
+  CYCLE_INTERVAL: "600"
+  DNS_API_USER: "health_checker"
+  DNS_API_KEY: "XiYOzwShPhddWA83Js96yeW2KXGeoVTF"
+  REPORT_URL: "http://dns-api:8080/api/update_health"
+  TCP_CHECKS_URL: "http://dns-api:8080/api/health_checks/tcp"
+  HTTP_CHECKS_URL: "http://dns-api:8080/api/health_checks/http"
+  WORKERS: "[[US,30],[CA,40],[MX,50]]"

@@ -1,0 +1,21 @@
+nameOverride: ""
+
+replicaCount: 1
+
+image:
+  repository: mrj006/dns_interceptor
+  tag: latest@sha256:308df75016d7a3e9b67a5ed8e67c6b04d7cfca871c67946858a17b9a50871788
+  pullPolicy: IfNotPresent
+
+env:
+  DNS_API: "http://localhost:8080"
+  DNS_EXISTS_ENDPOINT: "/api/exists"
+  DNS_RESOLVER_ENDPOINT: "/api/dns_resolver"
+  IP_COUNTRY_ENDPOINT: "/api/ip2country"
+  PORT: "53"
+
+service:
+  name: dns
+  type: ClusterIP
+  port: 53
+  protocol: UDP
