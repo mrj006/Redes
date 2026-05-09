@@ -1428,4 +1428,3 @@ El sistema de votación del Health Checker fue una de las partes más interesant
 
 Firebase Firestore simplificó el deployment al eliminar la necesidad de gestionar un servidor de base de datos, pero introdujo su propia complejidad: la serialización de tipos en Firestore es más verbosa que JSON plano, y cualquier discrepancia entre los nombres de campos del SDK y los que esperan los clientes genera errores difíciles de depurar. El archivo MMDB de MaxMind para geolocalización fue una solución práctica para evitar depender de APIs externas durante la operación normal del sistema.
 
-13. **La comunicación HTTP entre Interceptor y API introduce latencia en la resolución DNS.** Cada query DNS estándar requiere al menos 2 llamadas HTTP (exists + get_record). Esto es aceptable para un sistema académico, pero en producción se implementaría caché local en el Interceptor para reducir llamadas repetidas.
