@@ -40,26 +40,35 @@ El sistema está compuesto por cuatro componentes principales que se comunican e
 
 ```mermaid
 graph TB
-    Client["🖥️ DNS Client\n(nslookup / OS resolver)"]
-    UI["🌐 DNS UI\n(Angular · Puerto 80)"]
-    Interceptor["⚡ DNS Interceptor\n(Rust + Tokio · UDP:53)"]
-    API["🔧 DNS API\n(Go + Echo · Puerto 8080)"]
-    Firebase["☁️ Firebase\n(Firestore + Cloud Storage)"]
-    PublicDNS["🌍 DNS Público\n(8.8.8.8:53)"]
-    HealthChecker["🏥 Health Checker\n(C + pthreads)"]
+    subgraph Clientes
+        Client["DNS Client\n(nslookup / OS)"]
+        UI["DNS UI\n(Angular · :80)"]
+    end
 
-    Client -- "UDP:53 DNS Query" --> Interceptor
-    Interceptor -- "HTTP GET /api/exists" --> API
-    Interceptor -- "HTTP GET /api/ip2country" --> API
-    Interceptor -- "HTTP POST /api/dns_resolver (BASE64)" --> API
-    Interceptor -- "HTTP GET /api/get_records" --> API
+    subgraph Sistema
+        Interceptor["DNS Interceptor\n(Rust + Tokio · UDP:53)"]
+        API["DNS API\n(Go + Echo · HTTP:8080)"]
+        HealthChecker["Health Checker\n(C + pthreads)"]
+    end
+
+    subgraph Persistencia
+        Firebase["Firebase\n(Firestore + Cloud Storage)"]
+    end
+
+    subgraph Externos
+        PublicDNS["DNS Público\n(8.8.8.8:53)"]
+    end
+
+    Client -- "UDP:53 query" --> Interceptor
+    Interceptor -- "UDP:53 respuesta" --> Client
+    Interceptor -- "GET /api/exists\nGET /api/ip2country" --> API
+    Interceptor -- "GET /api/dns_resolver\n(query en BASE64)" --> API
+    UI -- "HTTP :8080\n(CRUD records, checks, ip2location)" --> API
     API -- "Firestore CRUD" --> Firebase
-    API -- "Cloud Storage (MMDB files)" --> Firebase
-    API -- "UDP Forward" --> PublicDNS
-    HealthChecker -- "HTTP GET checks" --> API
-    HealthChecker -- "HTTP PUT /api/update_health" --> API
-    UI -- "HTTP :8080" --> API
-    Interceptor -- "UDP:53 DNS Response" --> Client
+    API -- "Cloud Storage (MMDB)" --> Firebase
+    API -- "UDP forward" --> PublicDNS
+    HealthChecker -- "GET /api/health_checks/tcp\nGET /api/health_checks/http" --> API
+    HealthChecker -- "PUT /api/update_health" --> API
 ```
 
 ### Flujo de una consulta DNS estándar
@@ -1185,58 +1194,32 @@ wait
 
 ## 8. Recomendaciones
 
-1. **Iniciar la DNS API antes que los demás servicios.** El Interceptor y el Health Checker dependen de la API para funcionar. Si la API no está lista cuando arrancan, fallarán silenciosamente. En producción con Docker Compose se puede usar `depends_on` con `condition: service_healthy`.
+**Arrancar la DNS API primero.** El Interceptor y el Health Checker intentan conectarse al API al arrancar. Si el API no está lista, ambos fallan en el primer ciclo. Al correr los servicios manualmente, esperar a ver `Starting server on port 8080` antes de arrancar los demás.
 
-2. **Liberar el puerto 53 en el host antes de iniciar el Interceptor.** En Linux, `systemd-resolved` ocupa el puerto 53 por defecto. Deshabilitarlo con `sudo systemctl stop systemd-resolved` antes de correr el contenedor. En Windows, verificar que ningún servicio DNS local esté activo.
+**Liberar el puerto 53 antes de correr el Interceptor.** En Linux, `systemd-resolved` ocupa el puerto 53 por defecto. Antes de correr el Interceptor (en contenedor o directo) hay que detenerlo:
 
-3. **Usar `nslookup` con servidor explícito durante el desarrollo.** El comando `nslookup dominio.com 127.0.0.1` especifica que use el Interceptor local en lugar del DNS del sistema, evitando confusión con caché del OS.
+```bash
+sudo systemctl stop systemd-resolved
+```
 
-4. **Poblar la tabla IP → País antes de usar registros Geo o RoundTrip.** Si el sistema no puede determinar el país de una IP de cliente, el routing geográfico fallará o elegirá aleatoriamente. Agregar rangos de IPs de prueba a través de la UI o la API antes de las pruebas.
+Esto aplica tanto en desarrollo local como al crear un cluster kind, ya que el mapeo del puerto 53 al host también falla si está ocupado.
 
-5. **Configurar múltiples workers en el Health Checker para resultados de RoundTrip confiables.** El tipo RoundTrip necesita mediciones de latencia desde diferentes ubicaciones para funcionar correctamente. Con un solo worker, todos los registros de todos los países recibirán la misma latencia.
+**Bajar `CYCLE_INTERVAL` para pruebas.** El valor por defecto es 600 segundos (10 minutos). Para ver actualizaciones de salud durante el desarrollo, reducirlo a 30-60 segundos. Para no saturar Firebase con lecturas innecesarias, restaurarlo al valor original antes de dejar corriendo el sistema.
 
-6. **No guardar credenciales en los archivos `.env` del repositorio.** El `FIREBASE_SA_JSON` contiene credenciales sensibles. Agregar `*.env` al `.gitignore` y distribuir las credenciales por un canal seguro (gestor de secretos, variables de CI/CD).
+**Usar workers múltiples para probar RoundTrip.** Con un solo worker, todos los registros reciben la misma latencia y el tipo RoundTrip no tiene diferencias que comparar. Para que el algoritmo seleccione IPs distintas según el país del cliente se necesitan al menos 2-3 workers con rangos de `penalty_ms` diferentes. La variable `WORKERS` acepta el formato `[[CR,100],[US,30],[MX,50]]`.
 
-7. **Usar el endpoint `/api/exists` para validar antes de hacer resolución completa.** Si el dominio no existe, el Interceptor evita hacer una llamada adicional a `/api/get_records` gracias al chequeo previo con `/api/exists`, reduciendo la latencia percibida.
-
-8. **Monitorear los logs del Health Checker para ajustar `CYCLE_INTERVAL`.** El intervalo por defecto es 600 segundos (10 minutos). En ambientes de desarrollo o prueba, reducirlo a 30-60 segundos para ver actualizaciones de salud más rápidamente.
-
-9. **Verificar que las IPs en los registros Geo/RoundTrip coincidan con las IPs monitoreadas por el Health Checker.** Si el Health Checker monitorea `10.0.0.1` pero el registro DNS usa `10.0.0.1:80`, habrá desincronización en el campo `healthy`. Las IPs deben ser exactamente iguales en ambas configuraciones.
-
-10. **Rust para el Interceptor garantiza alta concurrencia sin gestión manual de threads.** El modelo async de Tokio con `tokio::spawn` por cada request UDP es significativamente más eficiente en memoria que un modelo de thread-por-conexión en C++. Para cargas altas, no es necesario ajustar un pool de threads.
-
-11. **La penalización (`penalty_ms`) en los workers del Health Checker simula latencia geográfica real.** En un despliegue real, los Health Checkers estarían en diferentes regiones y medirían RTT real. La penalización permite probar el comportamiento RoundTrip en un entorno local donde todos los workers están en la misma máquina.
-
-12. **Usar Docker multi-stage builds mantiene las imágenes pequeñas.** La imagen final del Interceptor Rust (~70MB) no incluye el compilador de Rust (~2GB). Esto es crítico para deployment rápido y menor superficie de ataque en producción.
-
-13. **Para debugging de paquetes DNS, usar Wireshark.** Filtrar con `udp.port == 53` para ver las queries que llegan al Interceptor y verificar que el formato de las respuestas es RFC1035 válido.
+**Las IPs en los registros deben coincidir exactamente con las que monitorea el Health Checker.** El Health Checker lee la IP del campo `ip` en los health checks y la compara literalmente con las IPs en los registros DNS. Si hay cualquier discrepancia (espacios, puerto incluido, formato diferente), el campo `healthy` nunca se actualiza.
 
 ---
 
 ## 9. Conclusiones
 
-1. **Rust es una elección acertada para el Interceptor DNS.** El modelo de ownership de Rust elimina errores de memoria (buffer overflows, use-after-free) que son críticos en servidores de red. Tokio provee concurrencia async con overhead mínimo, ideal para un servidor UDP de alta frecuencia.
+El proyecto resultó más complejo de lo esperado, principalmente por la cantidad de piezas que tienen que coordinarse correctamente para que una sola query DNS funcione de punta a punta. Cada componente funciona bien por separado, pero integrarlos requirió entender exactamente qué formato espera cada endpoint, cómo se serializa el JSON en Firestore, y cómo el Interceptor construye respuestas DNS binarias válidas que `nslookup` o el sistema operativo puedan interpretar.
 
-2. **La separación entre Interceptor y API simplifica la lógica de cada componente.** El Interceptor solo maneja el protocolo DNS (parsing, routing, construcción de respuestas), mientras la API maneja la persistencia y la lógica de negocio. Este desacoplamiento permite desarrollar y probar cada pieza independientemente.
+La decisión de usar Rust para el Interceptor se justificó durante el desarrollo: el compilador obliga a manejar todos los casos de error explícitamente, lo que evitó varios bugs silenciosos que en C++ o Go hubieran pasado desapercibidos hasta runtime. El modelo async de Tokio también simplificó manejar múltiples queries UDP concurrentes sin necesidad de administrar un pool de threads manualmente.
 
-3. **Firebase Firestore como base de datos simplifica el deployment inicial.** No requiere gestionar un servidor de base de datos, provee replicación automática y un SDK robusto para Go. La limitación es el costo a escala y la latencia adicional versus una base de datos local.
+El sistema de votación del Health Checker fue una de las partes más interesantes de implementar. La idea de que múltiples workers independientes votan sobre el estado de un servicio, y que la mayoría decide, hace que fallas de red transitorias en un solo worker no afecten el resultado final. Durante las pruebas se pudo observar esto en práctica: un check fallido en un worker no marcó el servicio como caído si los otros tres reportaban UP.
 
-4. **El uso de archivos MMDB de MaxMind para geolocalización es una solución robusta y offline.** A diferencia de APIs externas de geolocalización, el MMDB se descarga una sola vez al inicio y las consultas son locales (microsegundos), sin dependencia de servicios externos durante la operación normal.
-
-5. **La arquitectura de votación del Health Checker es resiliente a falsos positivos.** Un solo worker que falla al conectar (por problemas de red transitorios) no marca el servicio como unhealthy. La mayoría simple asegura que se necesita al menos mitad+1 de los workers para cambiar el estado.
-
-6. **El BASE64 para transportar paquetes DNS entre Interceptor y API es simple y efectivo.** Permite enviar binario arbitrario en cuerpos HTTP JSON sin problemas de encoding, a costa de un ~33% de overhead en tamaño. Para paquetes DNS pequeños (<512 bytes), este overhead es irrelevante.
-
-7. **Angular con componentes standalone (sin NgModules) reduce la complejidad de la UI.** La API moderna de Angular elimina boilerplate sin perder las ventajas del framework: inyección de dependencias, routing, forms reactivos. Tailwind CSS complementa esto evitando CSS personalizado.
-
-8. **Docker multi-stage builds son esenciales para imágenes de producción.** La imagen de Go pasa de ~1GB (con herramientas de build) a ~20MB (solo el binario estático en Alpine). La imagen de Rust reduce de ~2GB a ~70MB. Esto impacta directamente el tiempo de deploy y el costo de almacenamiento de imágenes.
-
-9. **La configuración por variables de entorno permite el mismo código en dev y producción.** Los URLs de la API, credenciales de Firebase, y parámetros del Health Checker se inyectan externamente. Cambiar de un ambiente a otro solo requiere cambiar el `.env`, no recompilar.
-
-10. **Los tipos de registro cubren los casos de uso más comunes de balanceo de carga DNS.** Regular (round-robin) es el más simple y predecible. Weight permite priorizar servidores más potentes. Geo y RoundTrip dan proximidad geográfica, que es el factor más importante para latencia percibida por el usuario final.
-
-11. **El sistema demuestra que DNS puede ser más que un directorio estático.** DNS con routing inteligente, health checking y geolocalización es la base de cómo servicios globales como Cloudflare, AWS Route 53 y Akamai dirigen el tráfico. Este proyecto implementa los mismos principios a escala académica.
-
-12. **El Health Checker mide RTT real, no solo conectividad.** Más allá de verificar si un servicio está "vivo", mide el tiempo de respuesta. Esto es la base del tipo RoundTrip: no solo se prefiere el servidor más cercano geográficamente, sino el que tiene menor latencia real medida, que puede diferir de la proximidad física.
+Firebase Firestore simplificó el deployment al eliminar la necesidad de gestionar un servidor de base de datos, pero introdujo su propia complejidad: la serialización de tipos en Firestore es más verbosa que JSON plano, y cualquier discrepancia entre los nombres de campos del SDK y los que esperan los clientes genera errores difíciles de depurar. El archivo MMDB de MaxMind para geolocalización fue una solución práctica para evitar depender de APIs externas durante la operación normal del sistema.
 
 13. **La comunicación HTTP entre Interceptor y API introduce latencia en la resolución DNS.** Cada query DNS estándar requiere al menos 2 llamadas HTTP (exists + get_record). Esto es aceptable para un sistema académico, pero en producción se implementaría caché local en el Interceptor para reducir llamadas repetidas.
