@@ -1,0 +1,20 @@
+export const environment = {
+    DNS_API_HOST: 'http://localhost:8080',
+    DNS_API_AUTH: '/api/login',
+    DNS_API_RECORD_GET: '/api/get_records',
+    DNS_API_RECORD_ADD: '/api/add_record',
+    DNS_API_RECORD_DEL: '/api/delete_record',
+    DNS_API_RECORD_UPD: '/api/update_record',
+    DNS_API_IP2LOCATION_GET: '/api/get_ip2locations',
+    DNS_API_IP2LOCATION_ADD: '/api/add_ip2location',
+    DNS_API_IP2LOCATION_DEL: '/api/delete_ip2location',
+    DNS_API_IP2LOCATION_UPD: '/api/update_ip2location',
+    DNS_API_HTTP_CHECK_GET: '/api/health_checks/http',
+    DNS_API_HTTP_CHECK_ADD: '/api/add_http_check',
+    DNS_API_HTTP_CHECK_DEL: '/api/delete_http_check',
+    DNS_API_HTTP_CHECK_UPD: '/api/update_http_check',
+    DNS_API_TCP_CHECK_GET: '/api/health_checks/tcp',
+    DNS_API_TCP_CHECK_ADD: '/api/add_tcp_check',
+    DNS_API_TCP_CHECK_DEL: '/api/delete_tcp_check',
+    DNS_API_TCP_CHECK_UPD: '/api/update_tcp_check'
+};

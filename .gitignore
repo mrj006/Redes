@@ -4,6 +4,9 @@
 # Misc
 .DS_Store
 
+# Rust
+/target
+
 # Terraform files
 *.tfstate*
 .terraform/
