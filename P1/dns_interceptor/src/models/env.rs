@@ -7,7 +7,15 @@ pub struct Env {
 impl Env {
     pub fn new() -> Self {
         // We panic if the default values can't be loaded
-        let default_values = Envie::load().unwrap();
+        let default_values = match Envie::load() {
+            Ok(env) => env,
+            Err(_) => {
+              let new_map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+              Envie {
+                variables: new_map
+              }
+            },
+        };
 
         Self { default_values }
     }

@@ -3,12 +3,16 @@ api:
   service:
     type: LoadBalancer
     port: 8080
+  env:
+    PORT: "8080"
 
 interceptor:
   nameOverride: "dns-interceptor"
   service:
     type: LoadBalancer
-    port: 5353
+    port: 30053
+  env:
+    PORT: "30053"
 
 ui:
   nameOverride: "dns-ui"

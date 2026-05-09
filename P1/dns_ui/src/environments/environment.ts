@@ -5,7 +5,7 @@ export const environment = {
     DNS_API_RECORD_ADD: '/api/add_record',
     DNS_API_RECORD_DEL: '/api/delete_record',
     DNS_API_RECORD_UPD: '/api/update_record',
-    DNS_API_IP2LOCATION_GET: '/api/get_ip2location',
+    DNS_API_IP2LOCATION_GET: '/api/get_ip2locations',
     DNS_API_IP2LOCATION_ADD: '/api/add_ip2location',
     DNS_API_IP2LOCATION_DEL: '/api/delete_ip2location',
     DNS_API_IP2LOCATION_UPD: '/api/update_ip2location',

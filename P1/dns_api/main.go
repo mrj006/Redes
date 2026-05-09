@@ -70,7 +70,7 @@ func load_env() {
 	err := godotenv.Load()
 
 	if err != nil {
-		panic("Failed to load .env file: " + err.Error())
+		logger.LogError(fmt.Errorf("Failed to load .env file: " + err.Error()))
 	}
 }
 
