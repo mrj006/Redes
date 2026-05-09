@@ -5,8 +5,11 @@
 
 | Nombre | Carné |
 |--------|-------|
-| Israel Herrera Campos | |
 
+| _Israel Antonio Herrera Campos_ | _2017080060_ |
+| _Kendall Josué Piedra Navarro_ | _2023164712_ |
+| _Raúl Sanabria Marroquín_ | _2020182835_ |
+| _Jose Pablo Sequeira Chacón_ | _2019380131_ |
 ---
 
 ## Tabla de Contenidos
