@@ -1192,6 +1192,212 @@ wait
 
 ---
 
+### 7.3 Pruebas de interfaz de usuario (DNS UI)
+
+Las siguientes pruebas verifican el funcionamiento de la interfaz gráfica del sistema DNS Manager accesible en `localhost:4200`.
+
+---
+
+#### Prueba UI-1: Login
+
+**Objetivo:** Verificar que el sistema de autenticación funciona correctamente y que el acceso a la aplicación está protegido.
+
+**Pasos:**
+
+1. Abrir el navegador y navegar a `localhost:4200`.
+2. Verificar que la pantalla de login es mostrada correctamente.
+3. Ingresar las credenciales válidas (usuario `admin`).
+4. Hacer click en **Login** y confirmar que redirige a la sección de Records.
+
+**Resultado esperado:** El sistema autentica al usuario y lo redirige a `localhost:4200/records`.
+
+![Pantalla de login con credenciales ingresadas](P1_UI_1.png)
+*P1_UI_1 — Pantalla de login con las credenciales ingresadas, antes de hacer click en Login.*
+
+![Pantalla de Records tras autenticación exitosa](P1_UI_2.png)
+*P1_UI_2 — Pantalla de DNS Records en `localhost:4200/records` tras autenticarse exitosamente.*
+
+---
+
+#### Prueba UI-2: Crear registros DNS
+
+**Objetivo:** Verificar que es posible crear registros DNS de todos los tipos soportados (Regular, Weight, Geo, RoundTrip) desde la interfaz.
+
+##### Regular
+
+**Pasos:**
+
+1. Hacer click en **Add Record**.
+2. Completar el formulario: Name `test-regular.com.`, TTL `60`, Class `1`, Record Type `A`, Custom Type `Regular`, IP `1.2.3.4`, Healthy `Yes`.
+3. Hacer click en **Save** y verificar que aparece en la tabla.
+
+**Resultado esperado:** El registro `test-regular.com.` aparece en la tabla con TTL `60` y Custom Type `Regular`.
+
+![Formulario de creación de registro Regular lleno](P2_UI_1.png)
+*P2_UI_1 — Formulario Add Record con los datos del registro Regular completados.*
+
+![Tabla con el registro Regular creado](P2_UI_2.png)
+*P2_UI_2 — Tabla de DNS Records mostrando el nuevo registro `test-regular.com.`*
+
+##### Weight
+
+**Pasos:**
+
+1. Hacer click en **Add Record**.
+2. Completar el formulario: Name `test-weight.com`, TTL `3000`, Custom Type `Weight`, Entry 1: IP `10.0.0.1` peso `70`, Entry 2: IP `10.0.0.2` peso `30`.
+3. Hacer click en **Save** y verificar que aparece en la tabla.
+
+**Resultado esperado:** El registro `test-weight.com` aparece en la tabla con Custom Type `Weight`.
+
+![Formulario de creación de registro Weight con dos entradas](P2_UI_3.png)
+*P2_UI_3 — Formulario Add Record con las dos IPs y sus pesos configurados (70 y 30).*
+
+![Tabla con el registro Weight creado](P2_UI_4.png)
+*P2_UI_4 — Tabla de DNS Records mostrando el nuevo registro `test-weight.com`.*
+
+##### Geo
+
+**Pasos:**
+
+1. Hacer click en **Add Record**.
+2. Completar el formulario: Name `test-geo.com.`, TTL `3600`, Custom Type `Geo`, Entry 1: IP `192.168.1.1` código `CR`, Entry 2: IP `192.168.1.2` código `US`.
+3. Hacer click en **Save** y verificar que aparece en la tabla.
+
+**Resultado esperado:** El registro `test-geo.com.` aparece en la tabla con Custom Type `Geo`.
+
+![Formulario de creación de registro Geo con IPs por país](P2_UI_5.png)
+*P2_UI_5 — Formulario Add Record con las entradas Geo para CR (`192.168.1.1`) y US (`192.168.1.2`).*
+
+![Tabla con el registro Geo creado](P2_UI_6.png)
+*P2_UI_6 — Tabla de DNS Records mostrando el nuevo registro `test-geo.com.`*
+
+##### RoundTrip
+
+**Pasos:**
+
+1. Hacer click en **Add Record**.
+2. Completar el formulario: Name `test-roundtrip.com.`, TTL `3600`, Custom Type `RoundTrip`, Entry 1: IP `10.10.0.1`, Entry 2: IP `10.10.0.2`.
+3. Hacer click en **Save** y verificar confirmación.
+
+**Resultado esperado:** El sistema muestra el modal "Record added successfully" y el registro aparece en la tabla.
+
+![Formulario de creación de registro RoundTrip con dos entradas](P2_UI_7.png)
+*P2_UI_7 — Formulario Add Record con las dos IPs para el registro RoundTrip.*
+
+![Modal de confirmación de creación exitosa](P2_UI_8.png)
+*P2_UI_8 — Modal "Record added successfully" confirmando la creación del registro `test-roundtrip.com.`*
+
+---
+
+#### Prueba UI-3: Editar un registro
+
+**Objetivo:** Verificar que es posible modificar un registro DNS existente desde la interfaz.
+
+**Pasos:**
+
+1. Localizar el registro `test-regular.com.` en la tabla y hacer click en **Edit**.
+2. Cambiar el campo **TTL** de `60` a `120`.
+3. Hacer click en **Save** y verificar que el cambio se refleja en la tabla.
+
+**Resultado esperado:** El registro `test-regular.com.` aparece en la tabla con TTL actualizado a `120`.
+
+![Formulario de edición con TTL cambiado a 120](P3_UI_1.png)
+*P3_UI_1 — Formulario Edit Record de `test-regular.com.` con el TTL modificado a `120`, antes de guardar.*
+
+![Tabla con el TTL actualizado](P3_UI_2.png)
+*P3_UI_2 — Tabla de DNS Records mostrando `test-regular.com.` con TTL `120` actualizado.*
+
+---
+
+#### Prueba UI-4: Eliminar un registro
+
+**Objetivo:** Verificar que es posible eliminar un registro DNS existente desde la interfaz.
+
+**Pasos:**
+
+1. Localizar el registro `test-regular.com.` en la tabla y hacer click en **Delete**.
+2. Confirmar la acción en el diálogo del navegador.
+3. Verificar que el sistema muestra el modal de confirmación.
+
+**Resultado esperado:** El sistema muestra "Record deleted successfully" y el registro desaparece de la tabla.
+
+![Diálogo de confirmación de eliminación del navegador](P4_UI_1.png)
+*P4_UI_1 — Diálogo nativo del navegador solicitando confirmación para eliminar `test-regular.com.`*
+
+![Modal de confirmación de eliminación exitosa](P4_UI_2.png)
+*P4_UI_2 — Modal "Record deleted successfully" confirmando la eliminación del registro.*
+
+---
+
+#### Prueba UI-5: IP2Location
+
+**Objetivo:** Verificar que la sección IP2Location permite crear, editar y eliminar entradas de la base de datos de IP por país.
+
+**Pasos:**
+
+1. Navegar a la sección **IP2Location** y verificar las entradas existentes.
+2. Hacer click en **Add Entry** con IP `200.91.0.0`, Country `Costa Rica`, Code `CR` y guardar.
+3. Hacer click en **Edit** de la entrada creada, modificar el campo Country y guardar.
+4. Hacer click en **Delete** y confirmar en el diálogo del navegador.
+
+**Resultado esperado:** Las operaciones CRUD se realizan correctamente sobre las entradas IP2Location.
+
+![Tabla de IP2Location con entradas existentes](P5_UI_1.png)
+*P5_UI_1 — Sección IP2Location mostrando las entradas existentes (`127.0.0.1` y `8.8.8.8`).*
+
+![Formulario Add Entry lleno](P5_UI_2.png)
+*P5_UI_2 — Formulario Add IP2Location Entry con IP `200.91.0.0`, Country `Costa Rica` y Code `CR`.*
+
+![Formulario Edit Entry con campo modificado](P5_UI_3.png)
+*P5_UI_3 — Formulario Edit IP2Location Entry de `200.91.0.0` con el campo Country modificado.*
+
+![Diálogo de confirmación de eliminación](P5_UI_4.png)
+*P5_UI_4 — Diálogo del navegador solicitando confirmación para eliminar la entrada `200.91.0.0`.*
+
+![Modal de confirmación de eliminación exitosa](P5_UI_5.png)
+*P5_UI_5 — Modal "IP2City record deleted successfully" confirmando la eliminación.*
+
+---
+
+#### Prueba UI-6: HTTP Checks
+
+**Objetivo:** Verificar que es posible crear un health check de tipo HTTP desde la interfaz.
+
+**Pasos:**
+
+1. Navegar a la sección **HTTP Checks** y hacer click en **Add Check**.
+2. Completar el formulario: Host `google.com`, Path `/`, Timeout `5000`, Retries `3`, Interval `30000`, Códigos esperados `200`.
+3. Guardar y verificar que el check aparece en la tabla.
+
+**Resultado esperado:** El health check para `google.com` aparece en la tabla de HTTP Checks.
+
+![Formulario de HTTP Check completamente lleno](P6_UI_1.png)
+*P6_UI_1 — Formulario de creación de HTTP Check con todos los campos completados.*
+
+![Tabla de HTTP Checks con el nuevo check](P6_UI_2.png)
+*P6_UI_2 — Tabla de HTTP Checks mostrando el check creado para `google.com`.*
+
+---
+
+#### Prueba UI-7: TCP Checks
+
+**Objetivo:** Verificar que es posible crear un health check de tipo TCP desde la interfaz.
+
+**Pasos:**
+
+1. Navegar a la sección **TCP Checks** y hacer click en **Add Check**.
+2. Completar el formulario: IP Address `1.0.0.1`, Name `cloudflare.com.`, Port `80`, Timeout `5000`, Retries `3`, Interval `30000`.
+3. Guardar y verificar que el check aparece en la tabla.
+
+**Resultado esperado:** El health check TCP para `cloudflare.com.` aparece en la tabla de TCP Checks.
+
+![Formulario de TCP Check completamente lleno](P7_UI_1.png)
+*P7_UI_1 — Formulario de creación de TCP Check con todos los campos completados.*
+
+![Tabla de TCP Checks con el nuevo check](P7_UI_2.png)
+*P7_UI_2 — Tabla de TCP Checks mostrando el check creado para `cloudflare.com.` en el puerto `80`.*
+
+---
 ## 8. Recomendaciones
 
 **Arrancar la DNS API primero.** El Interceptor y el Health Checker intentan conectarse al API al arrancar. Si el API no está lista, ambos fallan en el primer ciclo. Al correr los servicios manualmente, esperar a ver `Starting server on port 8080` antes de arrancar los demás.
