@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use rand::distr::Distribution;
 use rand::distr::weighted::WeightedIndex;
-use rand::seq::SliceRandom;
+use rand::seq::{IndexedRandom, SliceRandom};
 
 use crate::models::record::{CustomData, CustomType, Record};
 use crate::record::record as Record_Singleton;
@@ -64,12 +64,13 @@ async fn select_round_trip(record: &Record, ip: IpAddr) -> Option<String> {
         }
     }
 
-    let Ok(client_location) = http_client::get_ip_country_code(ip).await else { return None; };
+    let mapping = mapping.into_iter().map(|(k, v)| (k, v.0)).collect::<HashMap<String, String>>();
+    let Ok(client_location) = http_client::get_ip_country_code(ip).await else { return select_random(mapping); };
     let client_country = Country::from_str(&client_location).ok()?;
     let closest_country = client_country.closest(&countries)?;
     let closest_country_code = closest_country.code.clone();
     
-    mapping.get(&closest_country_code).map(|(ip, _)| ip.clone())
+    mapping.get(&closest_country_code).cloned()
 }
 
 async fn select_geo(record: &Record, ip: IpAddr) -> Option<String> {
@@ -79,7 +80,7 @@ async fn select_geo(record: &Record, ip: IpAddr) -> Option<String> {
         return None;
     }
     
-    let Ok(client_location) = http_client::get_ip_country_code(ip).await else { return None; };
+    let Ok(client_location) = http_client::get_ip_country_code(ip).await else { return Some(healthy_records.choose(&mut rand::rng()).unwrap().data.clone()); };
     
     let mut data = healthy_records.iter().filter(|r| match &r.values.geo {
         value => value == &client_location,
@@ -89,7 +90,7 @@ async fn select_geo(record: &Record, ip: IpAddr) -> Option<String> {
     if data.is_empty() {
         let mapping: HashMap<String, String> = healthy_records.iter().map(|d| (d.values.geo.clone(), d.data.clone())).collect();
         let countries: Vec<Country> = healthy_records.iter().map(|d| Country::from_str(&d.values.geo).ok()).flatten().collect();
-        let Ok(client_country) = Country::from_str(&client_location) else { return None; };
+        let Ok(client_country) = Country::from_str(&client_location) else { return select_random(mapping); };
         let closest_country = client_country.closest(&countries)?;
         mapping.get(&closest_country.code).cloned()
     } else if data.len() == 1 {
@@ -115,4 +116,9 @@ fn select_weighted(record: &Record) -> Option<String> {
     
     let mut rng = rand::rng();
     Some(healthy_records[dist.sample(&mut rng)].data.clone())
+}
+
+fn select_random(mapping: HashMap<String, String>) -> Option<String> {
+    let mut rng = rand::rng();
+    mapping.values().cloned().collect::<Vec<String>>().choose(&mut rng).cloned()
 }

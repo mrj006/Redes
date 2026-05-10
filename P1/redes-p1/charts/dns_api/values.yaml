@@ -4,7 +4,7 @@ replicaCount: 1
 
 image:
   repository: mrj006/dns_api
-  tag: latest@sha256:af13efbd19dd7c44e84d34590eaa11f5d26ac73a53a7e5350043c330bfe6127c
+  tag: latest@sha256:98b16c91ef8f8419be604ed4132c0c566706e3bef5ffabcde15de82add65d0d1
   pullPolicy: IfNotPresent
 
 service:

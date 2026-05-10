@@ -101,6 +101,10 @@ func getIP2LocationFromDB(ip net.IP) (*IP2City, error) {
 		return nil, fmt.Errorf("error looking up IP in MMDB database: %v", err)
 	}
 
+	if temp.Country.IsoCode == "" {
+		return nil, nil
+	}
+
 	var result IP2City
 	result.IP = ip.String()
 	result.Country = temp.Country.Names["en"]

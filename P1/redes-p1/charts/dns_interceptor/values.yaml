@@ -4,7 +4,7 @@ replicaCount: 1
 
 image:
   repository: mrj006/dns_interceptor
-  tag: latest@sha256:0a2985ebd553a17dc8816036f6fcc7920342720e8ea76e0b41e27902f2464b7d
+  tag: latest@sha256:a860059cb4a7805dcd639234d2c3be489ba38a5b8d538f56ac9d4e56626e876f
   pullPolicy: IfNotPresent
 
 env:
