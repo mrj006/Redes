@@ -8,7 +8,7 @@ image:
   pullPolicy: IfNotPresent
 
 env:
-  DNS_API: "http://localhost:8080"
+  DNS_API: "http://dns-api:8080"
   DNS_EXISTS_ENDPOINT: "/api/exists"
   DNS_RESOLVER_ENDPOINT: "/api/dns_resolver"
   IP_COUNTRY_ENDPOINT: "/api/ip2country"
