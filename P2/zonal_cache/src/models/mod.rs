@@ -78,7 +78,7 @@ mod tests {
     }
 
     #[test]
-    // Verifies that the full JSON shape from CLAUDE.md deserializes into UrlConfig
+    // Verifies that the full JSON shape deserializes into UrlConfig
     fn url_config_deserializes_full() {
         let json = r#"{
             "id": "apache-root",

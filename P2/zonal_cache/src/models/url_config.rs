@@ -2,9 +2,9 @@ use serde::Deserialize;
 
 /// Configuración de una URL dentro de un dominio.
 ///
-/// Modela el contrato del Node.js API (ver `CLAUDE.md` raíz, sección
-/// "Domain config"). Cada elemento del array `urls[]` que devuelve el
-/// endpoint `GET /domains/:id/config` se deserializa a esta struct.
+/// Modela el contrato del Node.js API para una URL dentro de un dominio.
+/// Cada elemento del array `urls[]` que devuelve el endpoint
+/// `GET /domains/:id/config` se deserializa a esta struct.
 ///
 /// El campo `policy` se mantiene como `String` durante Layer 2. Layer 3
 /// introducirá un enum `Policy { LRU, LFU, FIFO, MRU, RANDOM }` y migrará
@@ -17,7 +17,7 @@ pub struct UrlConfig {
 
     /// Patrón de match de URL. Acepta `*` solo al inicio y/o al final
     /// (ej: `apache.local/*`, `*.foo.com`, `*api*`, `apache.local/index.html`).
-    /// El matcher de Layer 2 usa este campo para aplicar la Decisión C.
+    /// El matcher de URLs usa este campo para escoger la regla más específica.
     pub pattern: String,
 
     /// Tiempo de vida (en segundos) del contenido cacheado que matchea

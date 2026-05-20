@@ -1,15 +1,14 @@
 use crate::models::url_config::UrlConfig;
 
 /// Devuelve el `UrlConfig` cuyo patrón hace match con la URL y tiene
-/// el mayor conteo de caracteres literales (Decisión C del `CLAUDE.md`).
+/// el mayor conteo de caracteres literales.
 ///
 /// Recorre el slice `configs` una sola vez, evalúa cada patrón con
 /// `pattern_score`, y conserva el de mayor score. En caso de empate, gana
-/// el primero encontrado (tie-break: first-wins, decisión del usuario
-/// 2026-05-19).
+/// el primero encontrado.
 ///
-/// Si ningún patrón matchea, devuelve `None`. El caller (Layer 5) decide
-/// qué hacer en ese caso (típicamente 404 o pass-through).
+/// Si ningún patrón matchea, devuelve `None`. El caller decide qué hacer
+/// en ese caso (típicamente 404 o pass-through).
 pub fn find_best_match<'a>(
     url: &str,
     configs: &'a [UrlConfig],
