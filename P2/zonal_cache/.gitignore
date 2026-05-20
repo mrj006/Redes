@@ -1,0 +1,6 @@
+# Build artifacts
+/target
+
+# Secrets - NUNCA commitear
+.env
+*.json
