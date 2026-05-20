@@ -15,6 +15,7 @@ use crate::error::{log_error, log_info};
 mod env;
 mod error;
 mod models;
+mod pattern;
 
 /// Punto de entrada del binario.
 ///

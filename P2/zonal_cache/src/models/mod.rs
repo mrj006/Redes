@@ -1,4 +1,5 @@
 pub mod env;
+pub mod url_config;
 
 #[cfg(test)]
 mod tests {
@@ -74,5 +75,45 @@ mod tests {
         // Clean up
         fs::remove_file(ENV_PATH).unwrap();
         rename(&bak_path, ENV_PATH);
+    }
+
+    #[test]
+    // Verifies that the full JSON shape from CLAUDE.md deserializes into UrlConfig
+    fn url_config_deserializes_full() {
+        let json = r#"{
+            "id": "apache-root",
+            "pattern": "apache.local/*",
+            "ttl_secs": 300,
+            "policy": "LRU",
+            "extensions": ["html", "css", "js"]
+        }"#;
+
+        let cfg: url_config::UrlConfig = serde_json::from_str(json).unwrap();
+
+        assert_eq!(cfg.id, "apache-root");
+        assert_eq!(cfg.pattern, "apache.local/*");
+        assert_eq!(cfg.ttl_secs, 300);
+        assert_eq!(cfg.policy, "LRU");
+        assert_eq!(cfg.extensions, vec!["html", "css", "js"]);
+    }
+
+    #[test]
+    // Verifies an empty extensions array maps to Vec::new() and not an error
+    fn url_config_deserializes_with_empty_extensions() {
+        let json = r#"{
+            "id": "catch-all",
+            "pattern": "*",
+            "ttl_secs": 60,
+            "policy": "FIFO",
+            "extensions": []
+        }"#;
+
+        let cfg: url_config::UrlConfig = serde_json::from_str(json).unwrap();
+
+        assert_eq!(cfg.id, "catch-all");
+        assert_eq!(cfg.pattern, "*");
+        assert_eq!(cfg.ttl_secs, 60);
+        assert_eq!(cfg.policy, "FIFO");
+        assert!(cfg.extensions.is_empty());
     }
 }
