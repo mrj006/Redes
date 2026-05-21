@@ -15,17 +15,17 @@ pub fn find_best_match<'a>(
 ) -> Option<&'a UrlConfig> {
     let mut best: Option<(&UrlConfig, usize)> = None;
 
-    for cfg in configs {
-        if let Some(score) = pattern_score(url, &cfg.pattern) {
+    for config in configs {
+        if let Some(score) = pattern_score(url, &config.pattern) {
             match best {
-                None => best = Some((cfg, score)),
-                Some((_, current)) if score > current => best = Some((cfg, score)),
+                None => best = Some((config, score)),
+                Some((_, current)) if score > current => best = Some((config, score)),
                 _ => {}
             }
         }
     }
 
-    best.map(|(cfg, _)| cfg)
+    best.map(|(config, _)| config)
 }
 
 /// Calcula el "score" (conteo de caracteres literales) de un patrón

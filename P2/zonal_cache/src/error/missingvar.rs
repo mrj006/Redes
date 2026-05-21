@@ -33,7 +33,7 @@ impl Error for MissingVarError {}
 impl From<MissingVarError> for std::io::Error {
     /// Envuelve el `MissingVarError` dentro de un `io::Error` con
     /// `ErrorKind::Other`, preservando el mensaje original.
-    fn from(e: MissingVarError) -> std::io::Error {
-        std::io::Error::new(std::io::ErrorKind::Other, e)
+    fn from(error: MissingVarError) -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::Other, error)
     }
 }

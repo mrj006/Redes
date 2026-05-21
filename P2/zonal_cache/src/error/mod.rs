@@ -19,8 +19,8 @@ pub mod missingvar;
 /// algo falla pero el proceso debe seguir vivo (o salir limpiamente con
 /// `std::process::exit(1)` después de loggear).
 pub fn log_error(error: Box<dyn std::error::Error>) {
-    let message = "E".to_string() + "\t" + &error.to_string();
-    write_log(message, 2);
+    let message = format!("E\t{}", error);
+    write_stderr(message);
 }
 
 /// Imprime un mensaje informativo en stdout con prefijo "I" y timestamp
@@ -30,24 +30,26 @@ pub fn log_error(error: Box<dyn std::error::Error>) {
 /// refresh de config, etc.). No filtra por nivel — siempre imprime, igual
 /// que el P1 dns_interceptor.
 pub fn log_info(message: String) {
-    let message = "I".to_string() + "\t" + &message;
-    write_log(message, 1);
+    let message = format!("I\t{}", message);
+    write_stdout(message);
 }
 
-/// Función interna que escribe la línea final a la consola seleccionada.
+/// Función interna que escribe una línea a stdout con timestamp ISO8601.
 ///
-/// Antepone el timestamp y manda a stdout (`console=1`) o stderr
-/// (cualquier otro valor). Se mantiene privada para forzar el uso de
-/// `log_info`/`log_error` desde el resto del crate, garantizando el
-/// prefijo I/E.
-fn write_log(message: String, console: u8) {
+/// Privada para forzar el uso de `log_info` desde el resto del crate, lo
+/// cual garantiza el prefijo "I".
+fn write_stdout(message: String) {
     let timestamp = get_timestamp();
-    let message = timestamp + "\t" + &message;
+    println!("{}\t{}", timestamp, message);
+}
 
-    match console {
-        1 => println!("{}", message),
-        _ => eprintln!("{}", message),
-    }
+/// Función interna que escribe una línea a stderr con timestamp ISO8601.
+///
+/// Privada para forzar el uso de `log_error` desde el resto del crate, lo
+/// cual garantiza el prefijo "E".
+fn write_stderr(message: String) {
+    let timestamp = get_timestamp();
+    eprintln!("{}\t{}", timestamp, message);
 }
 
 /// Devuelve el timestamp actual en formato ISO8601 (`%+`).

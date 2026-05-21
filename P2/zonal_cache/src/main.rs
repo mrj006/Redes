@@ -38,16 +38,16 @@ async fn main() {
 
     let zone_name = match get_env("ZONE_NAME") {
         Ok(zone) => zone,
-        Err(e) => {
-            log_error(Box::new(e));
+        Err(error) => {
+            log_error(Box::new(error));
             std::process::exit(1);
         }
     };
 
     let port_http = match get_env("LISTEN_PORT_HTTP") {
         Ok(port) => port,
-        Err(e) => {
-            log_error(Box::new(e));
+        Err(error) => {
+            log_error(Box::new(error));
             std::process::exit(1);
         }
     };
@@ -62,8 +62,8 @@ async fn main() {
 
     let port_https = match get_env("LISTEN_PORT_HTTPS") {
         Ok(port) => port,
-        Err(e) => {
-            log_error(Box::new(e));
+        Err(error) => {
+            log_error(Box::new(error));
             std::process::exit(1);
         }
     };
