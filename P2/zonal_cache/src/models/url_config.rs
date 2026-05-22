@@ -12,7 +12,9 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct UrlConfig {
     /// Identificador único de la regla dentro del dominio.
-    /// Generado por la UI al crear la regla.
+    /// Generado por la UI al crear la regla. El JSON del Node.js API usa
+    /// la clave `url_id`; mantenemos `id` en Rust por concisión.
+    #[serde(rename = "url_id")]
     pub id: String,
 
     /// Patrón de match de URL. Acepta `*` solo al inicio y/o al final

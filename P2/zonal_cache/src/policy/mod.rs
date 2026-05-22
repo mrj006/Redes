@@ -45,17 +45,23 @@ pub enum Policy {
 
 impl Policy {
     /// Construye un `Policy` a partir del nombre que viene en el
-    /// `UrlConfig.policy` del Node.js API. Acepta sólo nombres en
-    /// mayúsculas exactas: `"FIFO"`, `"LRU"`, `"LFU"`, `"MRU"`,
-    /// `"RANDOM"`. Cualquier otra cadena devuelve `InvalidPolicyError`.
+    /// `UrlConfig.policy` del Node.js API. La comparación es
+    /// case-insensitive: acepta `"FIFO"`, `"fifo"`, `"Fifo"`, etc., y
+    /// análogamente para `LRU`, `LFU`, `MRU`, `Random`. Esto es
+    /// robusto contra variaciones de casing entre fuentes que pueden
+    /// escribir el nombre en distinto casing (la spec del Node API
+    /// usa `Random` mixed case, pero podríamos recibir `RANDOM` o
+    /// `random` desde otras integraciones).
+    /// Cualquier otra cadena devuelve `InvalidPolicyError` con el
+    /// valor original (sin normalizar) para facilitar el debug.
     pub fn from_str(name: &str) -> Result<Self, InvalidPolicyError> {
-        match name {
+        match name.to_uppercase().as_str() {
             "FIFO"   => Ok(Policy::Fifo(FifoState::new())),
             "LRU"    => Ok(Policy::Lru(LruState::new())),
             "LFU"    => Ok(Policy::Lfu(LfuState::new())),
             "MRU"    => Ok(Policy::Mru(MruState::new())),
             "RANDOM" => Ok(Policy::Random(RandomState::new())),
-            other    => Err(InvalidPolicyError(other.to_string())),
+            _        => Err(InvalidPolicyError(name.to_string())),
         }
     }
 
@@ -148,10 +154,14 @@ mod tests {
     }
 
     #[test]
-    fn from_str_rejects_lowercase() {
-        // El contrato exige uppercase exacto.
-        assert!(Policy::from_str("lru").is_err());
-        assert!(Policy::from_str("Lru").is_err());
+    fn from_str_accepts_mixed_case() {
+        // El contrato del Node API usa `Random` mixed case. Aceptamos
+        // cualquier casing para ser robustos a variaciones entre fuentes.
+        assert!(matches!(Policy::from_str("Random"), Ok(Policy::Random(_))));
+        assert!(matches!(Policy::from_str("random"), Ok(Policy::Random(_))));
+        assert!(matches!(Policy::from_str("lru"),    Ok(Policy::Lru(_))));
+        assert!(matches!(Policy::from_str("Lru"),    Ok(Policy::Lru(_))));
+        assert!(matches!(Policy::from_str("FiFo"),   Ok(Policy::Fifo(_))));
     }
 
     #[test]

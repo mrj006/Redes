@@ -80,7 +80,7 @@ mod tests {
     // Verifies that the full JSON shape deserializes into UrlConfig
     fn url_config_deserializes_full() {
         let json = r#"{
-            "id": "apache-root",
+            "url_id": "apache-root",
             "pattern": "apache.local/*",
             "ttl_secs": 300,
             "policy": "LRU",
@@ -100,7 +100,7 @@ mod tests {
     // Verifies an empty extensions array maps to Vec::new() and not an error
     fn url_config_deserializes_with_empty_extensions() {
         let json = r#"{
-            "id": "catch-all",
+            "url_id": "catch-all",
             "pattern": "*",
             "ttl_secs": 60,
             "policy": "FIFO",
