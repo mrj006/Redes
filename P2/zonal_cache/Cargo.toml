@@ -23,6 +23,10 @@ chrono = "0.4.44"
 # Combinadores async (try_join_all si se necesita fan-out futuro).
 futures = "0.3"
 
+# Generador de numeros aleatorios. Usado por la politica RANDOM de Layer 3.
+# Misma version que el P1 dns_interceptor para coherencia.
+rand = "0.10.1"
+
 [[bin]]
 name = "zonal_cache"
 path = "src/main.rs"
