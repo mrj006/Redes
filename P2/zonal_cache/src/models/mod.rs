@@ -34,16 +34,15 @@ mod tests {
     }
 
     #[test]
-    // We don't use #[should_panic] to confirm panic reason and complete the clean up
-    fn env_new_missing() {
+    // Cuando `.env` no existe, `Env::new` cae en un mapa vacio en vez de
+    // hacer panic, asi el proceso puede seguir leyendo solo desde
+    // `std::env::var`. Este test verifica ese fallback gracioso.
+    fn env_new_without_env_file_falls_back_to_empty() {
         let bak_path = format!("{}.bak", ENV_PATH);
         rename(ENV_PATH, &bak_path);
 
-        let result = std::panic::catch_unwind(|| {
-            env::Env::new();
-        });
-
-        assert!(result.is_err(), "Expected panic when .env file is missing!");
+        let env_instance = env::Env::new();
+        assert_eq!(env_instance.get("ANY_RANDOM_KEY"), None);
 
         // Clean up
         rename(&bak_path, ENV_PATH);

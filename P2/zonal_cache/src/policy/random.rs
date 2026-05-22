@@ -1,4 +1,4 @@
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use rand::rngs::StdRng;
 
 /// Estado interno de la política RANDOM.
@@ -22,13 +22,14 @@ pub struct RandomState {
 }
 
 impl RandomState {
-    /// Constructor de producción. Inicializa el RNG con entropía del
-    /// sistema operativo, así que cada corrida del binario tiene una
-    /// secuencia aleatoria distinta.
+    /// Constructor de producción. Inicializa el RNG sembrando a partir
+    /// del generador thread-local de `rand`, que a su vez se siembra
+    /// con entropía del sistema operativo. Cada corrida del binario
+    /// produce una secuencia aleatoria distinta.
     pub fn new() -> Self {
         Self {
             keys: Vec::new(),
-            rng: StdRng::from_os_rng(),
+            rng: StdRng::from_rng(&mut rand::rng()),
         }
     }
 

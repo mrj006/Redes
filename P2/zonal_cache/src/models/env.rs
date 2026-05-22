@@ -22,7 +22,10 @@ impl Env {
     /// Esto permite que el binario corra solo con variables del runtime
     /// cuando se despliega en Kubernetes, donde no hay archivo `.env`.
     pub fn new() -> Self {
-        // We panic if the default values can't be loaded
+        // Si `Envie::load` falla (`.env` ausente, malformado, etc.),
+        // caemos en un mapa vacio. El proceso sigue funcionando porque
+        // `get` consulta primero `std::env::var` y solo usa este mapa
+        // como fallback.
         let default_values = match Envie::load() {
             Ok(env) => env,
             Err(_) => {
