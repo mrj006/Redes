@@ -14,3 +14,23 @@
 .obsidian/workspace.json
 .obsidian/app.json
 /.obsidian
+
+
+# Dependencies
+node_modules/
+P2/ui/node_modules/
+
+# Build output
+dist/
+build/
+
+# Environment variables
+.env
+.env.local
+
+# Vite cache
+.vite/
+
+# OS files
+.DS_Store
+Thumbs.db
