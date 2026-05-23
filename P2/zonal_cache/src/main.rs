@@ -12,9 +12,11 @@ use std::io::{Error, ErrorKind};
 use crate::env::env::get_env;
 use crate::error::{log_error, log_info};
 
+mod domain_cache;
 mod env;
 mod error;
 mod models;
+mod node_api;
 mod pattern;
 mod policy;
 

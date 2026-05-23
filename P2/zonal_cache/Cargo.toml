@@ -27,6 +27,19 @@ futures = "0.3"
 # Misma version que el P1 dns_interceptor para coherencia.
 rand = "0.10.1"
 
+# Cliente HTTP/HTTPS asincrono. Lo usa Layer 4 (node_api::client) para
+# hablar con el Node.js API. Feature `json` habilita parseo serde
+# integrado en `.json::<T>()`. Feature `rustls-tls` evita la dependencia
+# del sistema operativo en libssl: TLS puramente Rust, util para
+# contenedores distroless.
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+
+[dev-dependencies]
+# Servidor HTTP mock para tests de `node_api::client`. Permite asserts
+# deterministicos sobre URL, headers, body de cada request sin tocar
+# la red real ni depender de un Node.js API corriendo.
+mockito = "1"
+
 [[bin]]
 name = "zonal_cache"
 path = "src/main.rs"

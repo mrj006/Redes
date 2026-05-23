@@ -8,8 +8,10 @@
 use std::time::SystemTime;
 use chrono::{self, DateTime, Utc};
 
+pub mod domain_not_found;
 pub mod invalid_policy;
 pub mod missingvar;
+pub mod node_api_unreachable;
 
 
 /// Imprime un error en stderr con prefijo "E" y timestamp ISO8601.
