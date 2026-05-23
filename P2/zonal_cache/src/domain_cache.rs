@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
@@ -21,7 +22,11 @@ use crate::node_api::client::NodeApiClient;
 /// para evitar deadlocks.
 pub struct DomainConfigCache {
     /// Cliente HTTPS que se usa cuando hay miss o entrada stale.
-    client: NodeApiClient,
+    /// Se guarda dentro de un `Arc` para que Layer 5 pueda compartir
+    /// la misma instancia entre el cache y el handler que llama a los
+    /// métodos de auth (`verify_api_key`, `login`, `verify_session`)
+    /// directamente, sin construir un segundo pool de conexiones.
+    client: Arc<NodeApiClient>,
 
     /// Tiempo de vida (en `Duration`) de cada entrada cacheada.
     /// Construido en `new()` a partir del valor `CONFIG_TTL_SECS` que
@@ -48,7 +53,7 @@ impl DomainConfigCache {
     /// Crea un cache nuevo sobre el cliente dado. El parámetro
     /// `ttl_secs` debería venir de la variable de entorno
     /// `CONFIG_TTL_SECS` (default 60 si no está definida).
-    pub fn new(client: NodeApiClient, ttl_secs: u64) -> Self {
+    pub fn new(client: Arc<NodeApiClient>, ttl_secs: u64) -> Self {
         Self {
             client,
             ttl: Duration::from_secs(ttl_secs),
@@ -126,7 +131,7 @@ mod tests {
     /// Helper: construye un cache cuyo cliente apunta a un servidor
     /// mockito. Devuelve (cache, server, mock-ref-no-needed).
     fn build_cache_with_mock_url(base_url: String, ttl_secs: u64) -> DomainConfigCache {
-        let client = NodeApiClient::new(base_url, "server-key".to_string());
+        let client = Arc::new(NodeApiClient::new(base_url, "server-key".to_string()));
         DomainConfigCache::new(client, ttl_secs)
     }
 

@@ -34,11 +34,20 @@ rand = "0.10.1"
 # contenedores distroless.
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
 
+# Framework HTTP server. Lo usa Layer 5 (server) para aceptar requests
+# entrantes y orquestar el pipeline (auth, cache, match, origin fetch).
+# Construido sobre hyper + tokio.
+axum = "0.7"
+
 [dev-dependencies]
 # Servidor HTTP mock para tests de `node_api::client`. Permite asserts
 # deterministicos sobre URL, headers, body de cada request sin tocar
 # la red real ni depender de un Node.js API corriendo.
 mockito = "1"
+
+# Trait extensions de tower (axum lo usa). En tests permite hacer
+# `app.oneshot(request)` para ejercitar el handler sin abrir un socket TCP.
+tower = { version = "0.5", features = ["util"] }
 
 [[bin]]
 name = "zonal_cache"
