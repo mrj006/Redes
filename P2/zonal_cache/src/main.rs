@@ -16,6 +16,7 @@ use crate::error::{log_error, log_info};
 use crate::node_api::client::NodeApiClient;
 use crate::server::state::{parse_origin_map, AppState};
 
+mod auth;
 mod domain_cache;
 mod env;
 mod error;
@@ -98,9 +99,30 @@ async fn main() {
     };
     let origin_map = parse_origin_map(&origin_map_raw);
 
+    // Variables de cookie son opcionales: tienen defaults razonables si
+    // no están en el entorno. No usamos `get_env` (que falla si falta);
+    // leemos `std::env::var` directo y caemos a default.
+    let session_cookie_name = std::env::var("SESSION_COOKIE_NAME")
+        .unwrap_or_else(|_| "zonal_session".to_string());
+    let session_cookie_max_age_secs = std::env::var("SESSION_COOKIE_MAX_AGE_SECS")
+        .ok()
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .unwrap_or(3600);
+    let session_cookie_secure = std::env::var("SESSION_COOKIE_SECURE")
+        .map(|raw| raw.trim().eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+
     let client = Arc::new(NodeApiClient::new(node_api_base_url, node_api_key));
     let cache = Arc::new(DomainConfigCache::new(client.clone(), config_ttl_secs));
-    let state = AppState::new(client, cache, ui_login_url, origin_map);
+    let state = AppState::new(
+        client,
+        cache,
+        ui_login_url,
+        origin_map,
+        session_cookie_name,
+        session_cookie_max_age_secs,
+        session_cookie_secure,
+    );
 
     log_info(format!(
         "zonal_cache listening on http://0.0.0.0:{} (zone: '{}')",

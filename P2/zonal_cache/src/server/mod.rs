@@ -9,21 +9,30 @@ pub mod state;
 
 use std::sync::Arc;
 
+use axum::routing::{get, post};
 use axum::{Extension, Router};
 use tokio::net::TcpListener;
 
+use crate::auth::handlers::{zc_login_get, zc_login_post, zc_logout};
 use crate::server::handler::handle_request;
 use crate::server::state::AppState;
 
-/// Construye el router de axum. Usa `.fallback(...)` para que TODA
-/// request entrante caiga en `handle_request`, sin importar el path
-/// ni el método HTTP. Esto convierte al Zonal Cache en un reverse
-/// proxy genérico: cualquier URL se evalúa contra la config del
-/// dominio del header `Host`.
+/// Construye el router de axum. Tiene dos zonas:
 ///
-/// El estado compartido (`AppState`) se inyecta vía `Extension`.
+/// 1. Rutas explícitas `/zc-login` y `/zc-logout` para emitir o limpiar
+///    la cookie de sesión. Estos paths empiezan con `zc-` para evitar
+///    colisión con dominios reales que podrían tener `/login` propio.
+/// 2. Fallback: cualquier otra request entra a `handle_request` y se
+///    trata como tráfico proxy, evaluando contra la config del dominio
+///    del header `Host`.
+///
+/// El estado compartido (`AppState`) se inyecta vía `Extension` para
+/// que cada handler tenga acceso al cliente Node API, al cache y a la
+/// configuración del cookie.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
+        .route("/zc-login", get(zc_login_get).post(zc_login_post))
+        .route("/zc-logout", get(zc_logout).post(zc_logout))
         .fallback(handle_request)
         .layer(Extension(state))
 }

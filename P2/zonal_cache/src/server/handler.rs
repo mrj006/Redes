@@ -5,26 +5,10 @@ use axum::extract::{Extension, OriginalUri};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 
+use crate::auth::middleware::{run_auth, AuthOutcome};
 use crate::error::{log_error, log_info};
 use crate::pattern::matcher::find_best_match;
 use crate::server::state::AppState;
-
-/// Resultado de la fase de autenticación de cada request.
-///
-/// Layer 5 produce un `AuthOutcome`; el orquestador lo traduce a una
-/// `Response` HTTP concreta. Esta indirección hace que el flujo de
-/// auth sea testeable como función pura sin depender de tipos de
-/// axum.
-pub enum AuthOutcome {
-    /// Cliente autenticado correctamente. Procede al resto del pipeline.
-    Authenticated,
-    /// Credenciales presentes pero inválidas. Layer 5 responde 401.
-    Unauthorized,
-    /// Sin credenciales o sesión inválida. Layer 5 emite 302 al UI.
-    Redirect,
-    /// Error de infraestructura (Node API caído sin fallback). 503.
-    ServerError(String),
-}
 
 /// Handler raíz de Layer 5. Maneja CUALQUIER request HTTP entrante
 /// (axum lo monta con `any` + path catch-all). Implementa el pipeline:
@@ -143,47 +127,6 @@ pub fn build_request_url(domain_id: &str, path: &str) -> String {
     } else {
         format!("{}/{}", domain_id, path_stripped)
     }
-}
-
-/// Inspecciona los headers del request y decide qué flujo de auth
-/// aplicar. Orden de precedencia:
-///
-/// 1. Si hay header `x-api-key` → validar con `verify_api_key`.
-/// 2. Si hay header `Authorization: Bearer ...` → validar con `verify_session`.
-/// 3. Sin credenciales → `Redirect` al UI.
-///
-/// Cualquier respuesta no esperada del Node API se mapea a
-/// `ServerError`. Errores 401/403 (api-key inválida o sesión
-/// inválida) se mapean según el flujo: `Unauthorized` para api-key
-/// (porque el cliente intentó autenticarse explícitamente y falló) y
-/// `Redirect` para sesión (porque la cookie probablemente expiró y la
-/// experiencia esperada es re-loguearse).
-pub async fn run_auth(
-    headers: &HeaderMap,
-    domain_id: &str,
-    state: &AppState,
-) -> AuthOutcome {
-    if let Some(api_key_value) = headers.get("x-api-key").and_then(|v| v.to_str().ok()) {
-        return match state.client.verify_api_key(api_key_value, domain_id).await {
-            Ok(true) => AuthOutcome::Authenticated,
-            Ok(false) => AuthOutcome::Unauthorized,
-            Err(error) => AuthOutcome::ServerError(error.to_string()),
-        };
-    }
-
-    if let Some(bearer) = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-    {
-        return match state.client.verify_session(bearer, domain_id).await {
-            Ok(true) => AuthOutcome::Authenticated,
-            Ok(false) => AuthOutcome::Redirect,
-            Err(error) => AuthOutcome::ServerError(error.to_string()),
-        };
-    }
-
-    AuthOutcome::Redirect
 }
 
 /// Stub de Layer 7. En cache MISS, Layer 5 reenvía la request al

@@ -18,11 +18,11 @@ pub struct SessionToken {
     /// Node API.
     pub token: String,
 
-    /// Timestamp de expiración en formato ISO8601, tal como lo envía
-    /// el Node API. Se guarda como `String` para evitar acoplar este
-    /// modelo a `chrono`; el consumidor parsea si necesita comparar
-    /// con tiempos relativos.
-    pub expires_at: String,
+    /// Timestamp de expiración como segundos desde Unix epoch (u64),
+    /// tal como lo envía el Node API. Se guarda como número crudo para
+    /// evitar acoplar este modelo a `chrono`; el consumidor convierte
+    /// si necesita comparar con tiempos relativos.
+    pub expires_at: u64,
 }
 
 /// Implementación manual de `Debug` que redacta el token. La función
@@ -38,3 +38,4 @@ impl fmt::Debug for SessionToken {
             .finish()
     }
 }
+

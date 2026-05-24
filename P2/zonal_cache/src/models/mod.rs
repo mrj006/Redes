@@ -165,12 +165,12 @@ mod tests {
     fn session_token_deserializes() {
         let json = r#"{
             "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.signature",
-            "expires_at": "2026-05-23T12:00:00Z"
+            "expires_at": 1779617112
         }"#;
 
         let token: session_token::SessionToken = serde_json::from_str(json).unwrap();
         assert_eq!(token.token, "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.signature");
-        assert_eq!(token.expires_at, "2026-05-23T12:00:00Z");
+        assert_eq!(token.expires_at, 1779617112);
     }
 
     #[test]
@@ -178,7 +178,7 @@ mod tests {
     fn session_token_debug_redacts_token() {
         let token = session_token::SessionToken {
             token: "super-secret-jwt-payload".to_string(),
-            expires_at: "2026-05-23T12:00:00Z".to_string(),
+            expires_at: 1779617112,
         };
 
         let debug_output = format!("{:?}", token);
@@ -193,6 +193,6 @@ mod tests {
             debug_output
         );
         // expires_at is not sensitive; should still be visible
-        assert!(debug_output.contains("2026-05-23T12:00:00Z"));
+        assert!(debug_output.contains("1779617112"));
     }
 }

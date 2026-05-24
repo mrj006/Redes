@@ -170,7 +170,7 @@ mod tests {
             .mock("POST", "/api/cache/auth/login")
             .with_status(200)
             .with_body(
-                r#"{"token":"jwt-abc-def","expires_at":"2026-05-23T12:00:00Z"}"#,
+                r#"{"token":"jwt-abc-def","expires_at":1779617112}"#,
             )
             .create_async()
             .await;
@@ -182,7 +182,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(token.token, "jwt-abc-def");
-        assert_eq!(token.expires_at, "2026-05-23T12:00:00Z");
+        assert_eq!(token.expires_at, 1779617112);
         mock.assert_async().await;
     }
 
