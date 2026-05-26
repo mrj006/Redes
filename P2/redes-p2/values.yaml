@@ -1,3 +1,6 @@
+apache-httpd:
+  nameOverride: apache-httpd
+
 dns-interceptor:
   nameOverride: dns-interceptor
 

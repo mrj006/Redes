@@ -1,0 +1,4 @@
+apiVersion: v2
+name: apache-httpd
+description: A Helm chart for a simple Apache httpd server.
+version: 0.1.0
