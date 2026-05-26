@@ -1,0 +1,5 @@
+dns-interceptor:
+  nameOverride: dns-interceptor
+
+simple-api:
+  nameOverride: simple-api
