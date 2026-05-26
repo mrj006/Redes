@@ -3,9 +3,9 @@
 //!
 //! El binario sigue el estilo del P1 dns_interceptor: usa `#[tokio::main]`
 //! como runtime async, lee las variables de entorno necesarias para
-//! arrancar y, si todas son válidas, monta el servidor HTTP de Layer 5.
-//! HTTPS (Layer 8), cache de disco (Layer 7) y autenticación dedicada
-//! (Layer 6) se añaden en capas posteriores.
+//! arrancar y, si todas son válidas, monta los servidores HTTP (Layer 5)
+//! y HTTPS (Layer 8) en paralelo. El cache de disco (Layer 7) se añade
+//! en una capa posterior.
 
 use std::io::{Error, ErrorKind};
 use std::sync::Arc;
@@ -35,10 +35,26 @@ mod server;
 /// 2. Lee y valida todas las env vars requeridas. Si falta alguna o no
 ///    parsea, loggea el error y sale con código 1.
 /// 3. Construye `NodeApiClient` + `DomainConfigCache` + `AppState`.
-/// 4. Arranca el servidor HTTP en `LISTEN_PORT_HTTP`. Bloquea hasta que
-///    el proceso reciba una señal.
+/// 4. Arranca los servidores HTTP (`LISTEN_PORT_HTTP`) y HTTPS
+///    (`LISTEN_PORT_HTTPS`) en paralelo con `try_join!`. Bloquea hasta
+///    que uno falle o el proceso reciba una señal.
 #[tokio::main]
 async fn main() {
+    // Instala el CryptoProvider de rustls (ring) a nivel de proceso antes
+    // de cualquier operación TLS. Sin esto, rustls 0.23 hace panic en
+    // tiempo de ejecución porque hay dos providers en el árbol de deps
+    // (ring vía reqwest, aws_lc_rs vía axum-server) y no puede elegir solo.
+    if rustls::crypto::ring::default_provider()
+        .install_default()
+        .is_err()
+    {
+        log_error(Box::new(Error::new(
+            ErrorKind::Other,
+            "failed to install rustls CryptoProvider",
+        )));
+        std::process::exit(1);
+    }
+
     log_info("Environment variables loaded successfully.".to_string());
 
     let zone_name = match get_env("ZONE_NAME") {
@@ -50,7 +66,7 @@ async fn main() {
     };
 
     let port_http = parse_port("LISTEN_PORT_HTTP");
-    let _port_https = parse_port("LISTEN_PORT_HTTPS"); // Validado; usado en Layer 8.
+    let port_https = parse_port("LISTEN_PORT_HTTPS");
 
     let node_api_base_url = match get_env("NODE_API_BASE_URL") {
         Ok(value) => value,
@@ -112,6 +128,25 @@ async fn main() {
         .map(|raw| raw.trim().eq_ignore_ascii_case("true"))
         .unwrap_or(false);
 
+    // Rutas del certificado y la llave TLS para Layer 8 (HTTPS). Son
+    // requeridas: el server arranca con HTTPS o no arranca. No hacemos
+    // downgrade silencioso a HTTP-only si faltan.
+    let tls_cert_path = match get_env("TLS_CERT_PATH") {
+        Ok(value) => value,
+        Err(error) => {
+            log_error(Box::new(error));
+            std::process::exit(1);
+        }
+    };
+
+    let tls_key_path = match get_env("TLS_KEY_PATH") {
+        Ok(value) => value,
+        Err(error) => {
+            log_error(Box::new(error));
+            std::process::exit(1);
+        }
+    };
+
     let client = Arc::new(NodeApiClient::new(node_api_base_url, node_api_key));
     let cache = Arc::new(DomainConfigCache::new(client.clone(), config_ttl_secs));
     let state = AppState::new(
@@ -125,11 +160,15 @@ async fn main() {
     );
 
     log_info(format!(
-        "zonal_cache listening on http://0.0.0.0:{} (zone: '{}')",
-        port_http, zone_name
+        "zonal_cache listening on http://0.0.0.0:{} and https://0.0.0.0:{} (zone: '{}')",
+        port_http, port_https, zone_name
     ));
 
-    if let Err(error) = server::start_server(port_http, state).await {
+    let http_server = server::start_server(port_http, state.clone());
+    let https_server =
+        server::start_server_https(port_https, state, tls_cert_path, tls_key_path);
+
+    if let Err(error) = tokio::try_join!(http_server, https_server) {
         log_error(Box::new(error));
         std::process::exit(1);
     }

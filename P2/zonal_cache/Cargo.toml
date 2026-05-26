@@ -39,6 +39,18 @@ reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
 # Construido sobre hyper + tokio.
 axum = "0.7"
 
+# Server HTTPS con terminacion TLS para Layer 8. axum no trae TLS server
+# nativo; axum-server expone bind_rustls + RustlsConfig y sirve el mismo
+# Router de Layer 5. Feature tls-rustls usa rustls (mismo stack TLS que
+# reqwest), sin dependencia de libssl del sistema operativo.
+axum-server = { version = "0.7", features = ["tls-rustls"] }
+
+# Dependencia directa de rustls solo para instalar el CryptoProvider en
+# `main`. reqwest (ring) y axum-server (aws_lc_rs) activan providers
+# distintos; con ambos presentes rustls no puede auto-elegir y hace
+# panic. Elegimos `ring` explicito en runtime para resolver la ambiguedad.
+rustls = "0.23"
+
 [dev-dependencies]
 # Servidor HTTP mock para tests de `node_api::client`. Permite asserts
 # deterministicos sobre URL, headers, body de cada request sin tocar

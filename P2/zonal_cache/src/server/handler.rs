@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Extension, OriginalUri};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 
 use crate::auth::middleware::{run_auth, AuthOutcome};
@@ -25,8 +25,9 @@ pub async fn handle_request(
     OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
 ) -> Response {
-    // Paso 1: extraer domain_id desde Host.
-    let domain_id = match extract_domain_id(&headers) {
+    // Paso 1: extraer domain_id desde Host (HTTP/1.1) o desde el
+    // authority del URI (HTTP/2 sobre TLS).
+    let domain_id = match extract_domain_id(&headers, &uri) {
         Some(value) => value,
         None => {
             log_info("400 — missing Host header".to_string());
@@ -106,14 +107,29 @@ pub async fn handle_request(
         })
 }
 
-/// Lee el header `Host` y devuelve su valor como `String`. Si el
-/// header falta o no es UTF-8 legible, devuelve `None`.
-pub fn extract_domain_id(headers: &HeaderMap) -> Option<String> {
-    headers
+/// Resuelve el `domain_id` de la request soportando HTTP/1.1 y HTTP/2.
+///
+/// HTTP/1.1 transporta el host en el header `Host`. HTTP/2 (negociado
+/// sobre TLS vía ALPN) no usa ese header: el authority viaja en el
+/// pseudo-header `:authority`, que axum expone en el URI. Por eso
+/// probamos primero el header `Host` y, si falta o está vacío, caemos
+/// al host del URI. El puerto (`host:8443`) se descarta porque los
+/// `domain_id` del modelo son nombres pelados.
+pub fn extract_domain_id(headers: &HeaderMap, uri: &Uri) -> Option<String> {
+    let from_header = headers
         .get("host")
         .and_then(|value| value.to_str().ok())
-        .map(|value| value.trim().to_string())
+        .map(|value| value.trim())
         .filter(|value| !value.is_empty())
+        .map(strip_port);
+
+    from_header.or_else(|| uri.host().map(strip_port))
+}
+
+/// Descarta el puerto de un host del estilo `wikitest:8443`, devolviendo
+/// solo `wikitest`. Si no hay puerto, devuelve el host tal cual.
+fn strip_port(host: &str) -> String {
+    host.split(':').next().unwrap_or(host).to_string()
 }
 
 /// Construye la URL canónica que `find_best_match` recibe, concatenando
