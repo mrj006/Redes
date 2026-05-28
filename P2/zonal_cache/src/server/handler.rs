@@ -89,9 +89,9 @@ pub async fn handle_request(
     // reemplaza por lookup real sobre disco.
     log_info("disk MISS (Layer 7 stub)".to_string());
 
-    // Paso 6: fetch al origen derivado del pattern matcheado.
+    // Paso 6: fetch al origen via el client pooled de AppState.
     log_info(format!("origin fetch {}", origin_url));
-    let origin_response = match fetch_origin(&origin_url).await {
+    let origin_response = match state.origin_client.fetch(&origin_url).await {
         Ok(response) => response,
         Err(error) => {
             log_error(Box::new(error));
@@ -155,49 +155,6 @@ fn strip_port(host: &str) -> String {
 /// natural y el cache encuentre el doc id correcto.
 fn slugify_host(host: &str) -> String {
     host.to_ascii_lowercase().replace('.', "-")
-}
-
-/// Respuesta del servidor origen lista para relayar al cliente. Contiene
-/// el status crudo (no interpretado) + `content-type` si vino + body.
-pub struct OriginResponse {
-    pub status: StatusCode,
-    pub content_type: Option<String>,
-    pub body: Vec<u8>,
-}
-
-/// Hace GET a la URL del origen ya resuelta y devuelve `OriginResponse`.
-/// No interpreta el status: un 404 del origen se devuelve como 404, no
-/// como error. Solo falla de red (no resolvió, timeout, etc.) retorna
-/// `Err`, que el handler traduce a 502.
-///
-/// Layer 7 lo reemplazará por un fetcher con disk caching real y manejo
-/// de respuestas que no son cuerpos completos (streaming, gzip, etc.).
-pub async fn fetch_origin(origin_url: &str) -> Result<OriginResponse, std::io::Error> {
-    let response = reqwest::Client::new()
-        .get(origin_url)
-        .header("User-Agent", "zonal-cache/0.1")
-        .send()
-        .await
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
-
-    let status = StatusCode::from_u16(response.status().as_u16())
-        .unwrap_or(StatusCode::BAD_GATEWAY);
-    let content_type = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.to_string());
-
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
-
-    Ok(OriginResponse {
-        status,
-        content_type,
-        body: bytes.to_vec(),
-    })
 }
 
 /// Construye una respuesta HTTP 302 al UI de login. Usada cuando el

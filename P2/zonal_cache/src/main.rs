@@ -14,6 +14,7 @@ use crate::domain_cache::DomainConfigCache;
 use crate::env::env::get_env;
 use crate::error::{log_error, log_info};
 use crate::node_api::client::NodeApiClient;
+use crate::origin::OriginClient;
 use crate::server::state::AppState;
 
 mod auth;
@@ -22,6 +23,7 @@ mod env;
 mod error;
 mod models;
 mod node_api;
+mod origin;
 mod pattern;
 mod policy;
 mod server;
@@ -132,9 +134,11 @@ async fn main() {
 
     let client = Arc::new(NodeApiClient::new(node_api_base_url, node_api_key));
     let cache = Arc::new(DomainConfigCache::new(client.clone(), config_ttl_secs));
+    let origin_client = Arc::new(OriginClient::new());
     let state = AppState::new(
         client,
         cache,
+        origin_client,
         ui_login_url,
         session_cookie_name,
     );

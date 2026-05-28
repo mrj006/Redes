@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::domain_cache::DomainConfigCache;
 use crate::node_api::client::NodeApiClient;
+use crate::origin::OriginClient;
 
 /// Estado compartido por todos los handlers HTTP de Layer 5.
 ///
@@ -22,6 +23,11 @@ pub struct AppState {
     /// Cache de config en memoria con TTL.
     pub cache: Arc<DomainConfigCache>,
 
+    /// Cliente HTTP hacia los servidores origen, compartido entre
+    /// requests para reusar el pool de conexiones TCP/TLS y aplicar
+    /// timeouts uniformes.
+    pub origin_client: Arc<OriginClient>,
+
     /// URL del UI para emitir redirects 302 cuando un cliente llega
     /// sin credenciales o con sesión inválida.
     pub ui_login_url: String,
@@ -38,12 +44,14 @@ impl AppState {
     pub fn new(
         client: Arc<NodeApiClient>,
         cache: Arc<DomainConfigCache>,
+        origin_client: Arc<OriginClient>,
         ui_login_url: String,
         session_cookie_name: String,
     ) -> Arc<Self> {
         Arc::new(Self {
             client,
             cache,
+            origin_client,
             ui_login_url,
             session_cookie_name,
         })
