@@ -74,8 +74,9 @@ impl DomainConfigCache {
         &self,
         domain_id: &str,
     ) -> Result<DomainConfig, BackendError> {
-        // Fase 1: lectura optimista. Read lock, chequear si la entrada
-        // existe y sigue fresca. Si sí, devolver clon y soltar el lock.
+        // El read lock se libera al cerrar el scope, ANTES del .await:
+        // parking_lot no es reentrante y no permite cruzar await points
+        // sosteniendo locks.
         {
             let map = self.inner.read();
             if let Some(entry) = map.get(domain_id) {
@@ -83,13 +84,10 @@ impl DomainConfigCache {
                     return Ok(entry.config.clone());
                 }
             }
-        } // read lock se libera acá, antes del .await
+        }
 
-        // Fase 2: miss o stale. Llamar al cliente.
         match self.client.fetch_domain_config(domain_id).await {
             Ok(fresh) => {
-                // Insertar en el cache con timestamp fresco. Write lock
-                // toma exclusivamente el mapa por una operación O(1).
                 let mut map = self.inner.write();
                 map.insert(
                     domain_id.to_string(),
@@ -101,8 +99,8 @@ impl DomainConfigCache {
                 Ok(fresh)
             }
             Err(BackendError::Unreachable(detail)) => {
-                // Node API caído o 5xx. Si tenemos una entrada stale, la
-                // servimos como mejor esfuerzo (degradación graciosa).
+                // Degradación graciosa: si hay entrada stale en memoria,
+                // la servimos cuando el Node API está caído o 5xx.
                 let map = self.inner.read();
                 if let Some(entry) = map.get(domain_id) {
                     log_info(format!(
@@ -114,9 +112,8 @@ impl DomainConfigCache {
                 Err(BackendError::Unreachable(detail))
             }
             Err(BackendError::DomainNotFound(domain)) => {
-                // El Node API confirmó que el dominio NO existe. Si
-                // teníamos una entrada vieja, la evictamos: servir caché
-                // de un dominio borrado es incorrecto.
+                // 404 confirmado: si quedaba caché vieja del dominio,
+                // la evictamos para no servir un dominio borrado.
                 self.inner.write().remove(domain_id);
                 Err(BackendError::DomainNotFound(domain))
             }

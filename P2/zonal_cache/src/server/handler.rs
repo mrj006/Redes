@@ -27,8 +27,6 @@ pub async fn handle_request(
     OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
 ) -> Response {
-    // Paso 1: extraer domain_id desde Host (HTTP/1.1) o desde el
-    // authority del URI (HTTP/2 sobre TLS).
     let domain_id = match extract_domain_id(&headers, &uri) {
         Some(value) => value,
         None => {
@@ -40,7 +38,6 @@ pub async fn handle_request(
     let path = uri.path().to_string();
     log_info(format!("handle {} {}", domain_id, path));
 
-    // Paso 2: auth.
     match run_auth(&headers, &domain_id, &state).await {
         AuthOutcome::Authenticated => {}
         AuthOutcome::Unauthorized => {
@@ -60,7 +57,6 @@ pub async fn handle_request(
         }
     }
 
-    // Paso 3: domain config.
     let config = match state.cache.get_or_fetch(&domain_id).await {
         Ok(config) => config,
         Err(BackendError::DomainNotFound(domain)) => {
@@ -73,7 +69,6 @@ pub async fn handle_request(
         }
     };
 
-    // Paso 4: pattern match contra el path entrante.
     let matched = match find_best_match(&path, &config.urls) {
         Some(matched) => matched,
         None => {
@@ -85,11 +80,9 @@ pub async fn handle_request(
 
     let origin_url = build_origin_url(&matched.pattern, &path);
 
-    // Paso 5: disk cache stub. Siempre MISS en Layer 5; Layer 7 lo
-    // reemplaza por lookup real sobre disco.
+    // Layer 7 reemplazará este stub por lookup real en disco con eviction.
     log_info("disk MISS (Layer 7 stub)".to_string());
 
-    // Paso 6: fetch al origen via el client pooled de AppState.
     log_info(format!("origin fetch {}", origin_url));
     let origin_response = match state.origin_client.fetch(&origin_url).await {
         Ok(response) => response,
@@ -99,7 +92,6 @@ pub async fn handle_request(
         }
     };
 
-    // Paso 7: relayar status + content-type del origen al cliente.
     log_info(format!(
         "{} — served {} bytes from origin",
         origin_response.status.as_u16(),
