@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 
+use crate::error::backend_error::BackendError;
 use crate::error::log_info;
 use crate::models::domain_config::DomainConfig;
 use crate::node_api::client::NodeApiClient;
@@ -72,7 +73,7 @@ impl DomainConfigCache {
     pub async fn get_or_fetch(
         &self,
         domain_id: &str,
-    ) -> Result<DomainConfig, std::io::Error> {
+    ) -> Result<DomainConfig, BackendError> {
         // Fase 1: lectura optimista. Read lock, chequear si la entrada
         // existe y sigue fresca. Si sí, devolver clon y soltar el lock.
         {

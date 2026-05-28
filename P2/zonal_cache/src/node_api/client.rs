@@ -2,8 +2,7 @@ use reqwest::Client;
 use serde_json::json;
 use std::fmt;
 
-use crate::error::domain_not_found::DomainNotFoundError;
-use crate::error::node_api_unreachable::NodeApiUnreachableError;
+use crate::error::backend_error::BackendError;
 use crate::models::domain_config::DomainConfig;
 use crate::models::session_token::SessionToken;
 
@@ -66,13 +65,13 @@ impl NodeApiClient {
     /// Envía la api-key propia del Zonal Cache (`self.api_key`) en el
     /// header `x-api-key`. Maneja tres outcomes:
     /// - HTTP 200 → deserializa el body en `DomainConfig`
-    /// - HTTP 404 → devuelve `DomainNotFoundError`
+    /// - HTTP 404 → devuelve `BackendError::DomainNotFound`
     /// - cualquier otro status, falla de red o body inválido →
-    ///   `NodeApiUnreachableError`
+    ///   `BackendError::Unreachable`
     pub async fn fetch_domain_config(
         &self,
         domain_id: &str,
-    ) -> Result<DomainConfig, std::io::Error> {
+    ) -> Result<DomainConfig, BackendError> {
         let url = format!("{}/api/cache/domains/{}/config", self.base_url, domain_id);
 
         let response = self
@@ -81,20 +80,20 @@ impl NodeApiClient {
             .header("x-api-key", &self.api_key)
             .send()
             .await
-            .map_err(|error| NodeApiUnreachableError(error.to_string()))?;
+            .map_err(|error| BackendError::Unreachable(error.to_string()))?;
 
         match response.status().as_u16() {
-            200 => response.json::<DomainConfig>().await.map_err(|error| {
-                NodeApiUnreachableError(format!("JSON parse failed: {}", error)).into()
-            }),
-            404 => Err(DomainNotFoundError(domain_id.to_string()).into()),
+            200 => response
+                .json::<DomainConfig>()
+                .await
+                .map_err(|error| BackendError::Unreachable(format!("JSON parse failed: {}", error))),
+            404 => Err(BackendError::DomainNotFound(domain_id.to_string())),
             status => {
                 let body = response.text().await.unwrap_or_default();
-                Err(NodeApiUnreachableError(format!(
+                Err(BackendError::Unreachable(format!(
                     "unexpected status {}, body: {}",
                     status, body
-                ))
-                .into())
+                )))
             }
         }
     }
@@ -107,12 +106,12 @@ impl NodeApiClient {
     /// Outcomes:
     /// - HTTP 200 → `Ok(true)` (api-key válida)
     /// - HTTP 401 o 403 → `Ok(false)` (api-key inválida o sin acceso al dominio)
-    /// - otro status o falla de red → `NodeApiUnreachableError`
+    /// - otro status o falla de red → `BackendError::Unreachable`
     pub async fn verify_api_key(
         &self,
         client_api_key: &str,
         domain_id: &str,
-    ) -> Result<bool, std::io::Error> {
+    ) -> Result<bool, BackendError> {
         let url = format!("{}/api/cache/auth/apikey", self.base_url);
         let body = json!({ "domain_id": domain_id });
 
@@ -123,16 +122,15 @@ impl NodeApiClient {
             .json(&body)
             .send()
             .await
-            .map_err(|error| NodeApiUnreachableError(error.to_string()))?;
+            .map_err(|error| BackendError::Unreachable(error.to_string()))?;
 
         match response.status().as_u16() {
             200 => Ok(true),
             401 | 403 => Ok(false),
-            status => Err(NodeApiUnreachableError(format!(
+            status => Err(BackendError::Unreachable(format!(
                 "verify_api_key unexpected status {}",
                 status
-            ))
-            .into()),
+            ))),
         }
     }
 
@@ -143,14 +141,14 @@ impl NodeApiClient {
     ///
     /// Outcomes:
     /// - HTTP 200 → `Ok(SessionToken { token, expires_at })`
-    /// - HTTP 401 o 403 → `NodeApiUnreachableError("invalid credentials")`
-    /// - otro status o falla de red → `NodeApiUnreachableError`
+    /// - HTTP 401 o 403 → `BackendError::Unreachable("invalid credentials")`
+    /// - otro status o falla de red → `BackendError::Unreachable`
     pub async fn login(
         &self,
         username: &str,
         password: &str,
         domain_id: &str,
-    ) -> Result<SessionToken, std::io::Error> {
+    ) -> Result<SessionToken, BackendError> {
         let url = format!("{}/api/cache/auth/login", self.base_url);
         let body = json!({
             "username": username,
@@ -164,20 +162,17 @@ impl NodeApiClient {
             .json(&body)
             .send()
             .await
-            .map_err(|error| NodeApiUnreachableError(error.to_string()))?;
+            .map_err(|error| BackendError::Unreachable(error.to_string()))?;
 
         match response.status().as_u16() {
             200 => response.json::<SessionToken>().await.map_err(|error| {
-                NodeApiUnreachableError(format!("login JSON parse failed: {}", error)).into()
+                BackendError::Unreachable(format!("login JSON parse failed: {}", error))
             }),
-            401 | 403 => {
-                Err(NodeApiUnreachableError("invalid credentials".to_string()).into())
-            }
-            status => Err(NodeApiUnreachableError(format!(
+            401 | 403 => Err(BackendError::Unreachable("invalid credentials".to_string())),
+            status => Err(BackendError::Unreachable(format!(
                 "login unexpected status {}",
                 status
-            ))
-            .into()),
+            ))),
         }
     }
 
@@ -190,12 +185,12 @@ impl NodeApiClient {
     /// Outcomes:
     /// - HTTP 200 → `Ok(true)`
     /// - HTTP 401 o 403 → `Ok(false)`
-    /// - otro status o falla de red → `NodeApiUnreachableError`
+    /// - otro status o falla de red → `BackendError::Unreachable`
     pub async fn verify_session(
         &self,
         session_token: &str,
         domain_id: &str,
-    ) -> Result<bool, std::io::Error> {
+    ) -> Result<bool, BackendError> {
         let url = format!("{}/api/cache/auth/validate", self.base_url);
         let body = json!({ "domain_id": domain_id });
         let auth_header = format!("Bearer {}", session_token);
@@ -207,16 +202,15 @@ impl NodeApiClient {
             .json(&body)
             .send()
             .await
-            .map_err(|error| NodeApiUnreachableError(error.to_string()))?;
+            .map_err(|error| BackendError::Unreachable(error.to_string()))?;
 
         match response.status().as_u16() {
             200 => Ok(true),
             401 | 403 => Ok(false),
-            status => Err(NodeApiUnreachableError(format!(
+            status => Err(BackendError::Unreachable(format!(
                 "verify_session unexpected status {}",
                 status
-            ))
-            .into()),
+            ))),
         }
     }
 }

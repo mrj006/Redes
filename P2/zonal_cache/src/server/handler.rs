@@ -6,6 +6,7 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 
 use crate::auth::middleware::{run_auth, AuthOutcome};
+use crate::error::backend_error::BackendError;
 use crate::error::{log_error, log_info};
 use crate::pattern::matcher::{build_origin_url, find_best_match};
 use crate::server::state::AppState;
@@ -62,15 +63,13 @@ pub async fn handle_request(
     // Paso 3: domain config.
     let config = match state.cache.get_or_fetch(&domain_id).await {
         Ok(config) => config,
-        Err(error) => {
-            let message = error.to_string();
-            if message.contains("domain not found") {
-                log_info(format!("404 — domain {} not found", domain_id));
-                return (StatusCode::NOT_FOUND, "domain not found").into_response();
-            }
+        Err(BackendError::DomainNotFound(domain)) => {
+            log_info(format!("404 — domain {} not found", domain));
+            return (StatusCode::NOT_FOUND, "domain not found").into_response();
+        }
+        Err(error @ BackendError::Unreachable(_)) => {
             log_error(Box::new(error));
-            return (StatusCode::SERVICE_UNAVAILABLE, "config backend unavailable")
-                .into_response();
+            return (StatusCode::SERVICE_UNAVAILABLE, "config backend unavailable").into_response();
         }
     };
 
