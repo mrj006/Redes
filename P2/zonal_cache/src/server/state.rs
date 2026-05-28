@@ -26,20 +26,11 @@ pub struct AppState {
     /// sin credenciales o con sesión inválida.
     pub ui_login_url: String,
 
-    /// Nombre del cookie HTTP que transporta el JWT de sesión. Default
+    /// Nombre del cookie HTTP que transporta el JWT de sesión, para
+    /// que el middleware sepa de qué cookie LEER el token entrante.
+    /// El cache no setea ni borra cookies (eso lo hace el UI). Default
     /// `"zonal_session"`. Configurable vía env `SESSION_COOKIE_NAME`.
     pub session_cookie_name: String,
-
-    /// Vida útil del cookie de sesión en segundos. Default 3600 (1h),
-    /// que matchea el TTL del JWT que emite el Node API. Configurable
-    /// vía env `SESSION_COOKIE_MAX_AGE_SECS`.
-    pub session_cookie_max_age_secs: i64,
-
-    /// Si `true`, el cookie incluye el flag `Secure`: el browser solo
-    /// lo manda sobre HTTPS. En dev sobre HTTP debe ser `false`; en
-    /// prod tras Layer 8 (HTTPS termination) debe ser `true`.
-    /// Configurable vía env `SESSION_COOKIE_SECURE`.
-    pub session_cookie_secure: bool,
 }
 
 impl AppState {
@@ -49,16 +40,12 @@ impl AppState {
         cache: Arc<DomainConfigCache>,
         ui_login_url: String,
         session_cookie_name: String,
-        session_cookie_max_age_secs: i64,
-        session_cookie_secure: bool,
     ) -> Arc<Self> {
         Arc::new(Self {
             client,
             cache,
             ui_login_url,
             session_cookie_name,
-            session_cookie_max_age_secs,
-            session_cookie_secure,
         })
     }
 }

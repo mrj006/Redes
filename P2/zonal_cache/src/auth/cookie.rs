@@ -33,50 +33,6 @@ pub fn parse_cookie_header_value(raw: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Construye el valor del header `Set-Cookie` para una sesión activa.
-///
-/// Atributos siempre incluidos:
-/// - `HttpOnly` — impide acceso desde JavaScript (protección XSS)
-/// - `Path=/` — la cookie aplica a todas las rutas del dominio
-/// - `SameSite=Lax` — permite navegación cross-site pero bloquea
-///   peticiones automáticas (protección CSRF parcial)
-/// - `Max-Age=<segundos>` — vida útil; el browser borra la cookie cuando
-///   expira
-///
-/// El flag `Secure` se incluye solo si `secure=true`. En dev sobre HTTP
-/// debe ser `false`; en prod sobre HTTPS (Layer 8) debe ser `true` para
-/// evitar que el cookie viaje en claro.
-pub fn build_session_cookie(
-    name: &str,
-    value: &str,
-    max_age_secs: i64,
-    secure: bool,
-) -> String {
-    let mut cookie = format!(
-        "{}={}; HttpOnly; Path=/; SameSite=Lax; Max-Age={}",
-        name, value, max_age_secs
-    );
-    if secure {
-        cookie.push_str("; Secure");
-    }
-    cookie
-}
-
-/// Construye el valor del header `Set-Cookie` que ELIMINA la cookie de
-/// sesión. Se logra poniendo `Max-Age=0`: el browser la borra al
-/// recibirla.
-///
-/// Conserva los mismos atributos (`HttpOnly`, `Path`, `SameSite`,
-/// `Secure`) que el set original para que el browser identifique
-/// correctamente que es la misma cookie y la sobrescriba.
-pub fn build_clear_cookie(name: &str, secure: bool) -> String {
-    let mut cookie = format!("{}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0", name);
-    if secure {
-        cookie.push_str("; Secure");
-    }
-    cookie
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,28 +104,4 @@ mod tests {
         assert_eq!(extract_cookie(&headers, "zonal_session"), None);
     }
 
-    #[test]
-    fn build_session_cookie_includes_all_attrs() {
-        let cookie = build_session_cookie("zonal_session", "tok123", 3600, false);
-        assert!(cookie.starts_with("zonal_session=tok123"));
-        assert!(cookie.contains("HttpOnly"));
-        assert!(cookie.contains("Path=/"));
-        assert!(cookie.contains("SameSite=Lax"));
-        assert!(cookie.contains("Max-Age=3600"));
-        assert!(!cookie.contains("Secure"));
-    }
-
-    #[test]
-    fn build_session_cookie_adds_secure_flag() {
-        let cookie = build_session_cookie("zonal_session", "tok123", 3600, true);
-        assert!(cookie.contains("Secure"));
-    }
-
-    #[test]
-    fn build_clear_cookie_sets_max_age_zero() {
-        let cookie = build_clear_cookie("zonal_session", false);
-        assert!(cookie.contains("Max-Age=0"));
-        assert!(cookie.starts_with("zonal_session="));
-        assert!(cookie.contains("HttpOnly"));
-    }
 }
