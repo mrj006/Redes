@@ -8,8 +8,10 @@
 //! en una capa posterior.
 
 use std::io::{Error, ErrorKind};
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::cache::DiskCache;
 use crate::domain_cache::DomainConfigCache;
 use crate::env::env::get_env;
 use crate::error::{log_error, log_info};
@@ -18,6 +20,7 @@ use crate::origin::OriginClient;
 use crate::server::state::AppState;
 
 mod auth;
+mod cache;
 mod domain_cache;
 mod env;
 mod error;
@@ -101,6 +104,14 @@ async fn main() {
         }
     };
 
+    let cache_root_path = match get_env("CACHE_ROOT_PATH") {
+        Ok(value) => PathBuf::from(value),
+        Err(error) => {
+            log_error(Box::new(error));
+            std::process::exit(1);
+        }
+    };
+
     let ui_login_url = match get_env("UI_LOGIN_URL") {
         Ok(value) => value,
         Err(error) => {
@@ -136,10 +147,12 @@ async fn main() {
     let client = Arc::new(NodeApiClient::new(node_api_base_url, node_api_key));
     let cache = Arc::new(DomainConfigCache::new(client.clone(), config_ttl_secs));
     let origin_client = Arc::new(OriginClient::new());
+    let disk_cache = Arc::new(DiskCache::new(cache_root_path));
     let state = AppState::new(
         client,
         cache,
         origin_client,
+        disk_cache,
         ui_login_url,
         session_cookie_name,
     );

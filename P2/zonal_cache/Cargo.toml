@@ -55,6 +55,11 @@ rustls = "0.23"
 # claim `exp` sin verificar firma; la firma la verifica el Node API).
 base64 = "0.22"
 
+# Hash determinístico de las keys del disk cache (sha256(domain_id+url)).
+# Solo se usa para nombre de archivo, no para criptografía: cualquier
+# hash decente alcanza; sha2 es estable y sin deps extra.
+sha2 = "0.10"
+
 [dev-dependencies]
 # Servidor HTTP mock para tests de `node_api::client`. Permite asserts
 # deterministicos sobre URL, headers, body de cada request sin tocar
@@ -64,6 +69,10 @@ mockito = "1"
 # Trait extensions de tower (axum lo usa). En tests permite hacer
 # `app.oneshot(request)` para ejercitar el handler sin abrir un socket TCP.
 tower = { version = "0.5", features = ["util"] }
+
+# Directorios temporales en los tests del cache de disco (Layer 7) que
+# escriben body+meta y necesitan limpieza determinista al final.
+tempfile = "3"
 
 [[bin]]
 name = "zonal_cache"

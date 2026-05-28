@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::cache::DiskCache;
 use crate::domain_cache::DomainConfigCache;
 use crate::node_api::client::NodeApiClient;
 use crate::origin::OriginClient;
@@ -33,6 +34,10 @@ pub struct AppState {
     /// evitar que un origen lento cuelgue handlers indefinidamente.
     pub origin_client: Arc<OriginClient>,
 
+    /// Cache de disco (Layer 7). Mantiene los buckets por dominio y
+    /// hace HIT/MISS contra el filesystem bajo `CACHE_ROOT_PATH`.
+    pub disk_cache: Arc<DiskCache>,
+
     /// URL del UI para emitir redirects 302 cuando un cliente llega sin
     /// credenciales o con sesión inválida. El login y el logout son
     /// del UI; el cache solo redirige al form externo.
@@ -50,6 +55,7 @@ impl AppState {
         client: Arc<NodeApiClient>,
         cache: Arc<DomainConfigCache>,
         origin_client: Arc<OriginClient>,
+        disk_cache: Arc<DiskCache>,
         ui_login_url: String,
         session_cookie_name: String,
     ) -> Arc<Self> {
@@ -57,6 +63,7 @@ impl AppState {
             client,
             cache,
             origin_client,
+            disk_cache,
             ui_login_url,
             session_cookie_name,
         })

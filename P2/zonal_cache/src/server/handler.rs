@@ -1,11 +1,15 @@
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::{Extension, OriginalUri};
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 
 use crate::auth::middleware::{run_auth, AuthOutcome};
+use crate::cache::disk::EntryMeta;
+use crate::cache::keys::derive_key;
+use crate::cache::LookupOutcome;
 use crate::error::backend_error::BackendError;
 use crate::error::{log_error, log_info};
 use crate::pattern::matcher::{build_origin_url, find_best_match};
@@ -25,6 +29,7 @@ use crate::server::state::AppState;
 pub async fn handle_request(
     Extension(state): Extension<Arc<AppState>>,
     OriginalUri(uri): OriginalUri,
+    method: Method,
     headers: HeaderMap,
 ) -> Response {
     let domain_id = match extract_domain_id(&headers, &uri) {
@@ -79,9 +84,27 @@ pub async fn handle_request(
     log_info(format!("matched url rule '{}'", matched.id));
 
     let origin_url = build_origin_url(&matched.pattern, &path);
+    let cache_key = derive_key(&domain_id, &origin_url);
+    let ttl_secs = matched.ttl_secs as u64;
+    let max_size_mb = config.max_size_mb;
+    let policy_name = matched.policy.clone();
+    let method_is_cacheable = method == Method::GET;
 
-    // Layer 7 reemplazará este stub por lookup real en disco con eviction.
-    log_info("disk MISS (Layer 7 stub)".to_string());
+    if method_is_cacheable {
+        let now = unix_now_secs();
+        if let LookupOutcome::Hit(meta, body) =
+            state.disk_cache.lookup(&domain_id, &cache_key, ttl_secs, now).await
+        {
+            log_info(format!(
+                "{} — served {} bytes from disk HIT",
+                meta.status,
+                body.len()
+            ));
+            let status =
+                StatusCode::from_u16(meta.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            return build_relay_response(status, meta.content_type.as_deref(), body);
+        }
+    }
 
     log_info(format!("origin fetch {}", origin_url));
     let origin_response = match state.origin_client.fetch(&origin_url).await {
@@ -92,20 +115,67 @@ pub async fn handle_request(
         }
     };
 
+    let status = origin_response.status;
+    let content_type = origin_response.content_type.clone();
+    let body = origin_response.body.clone();
+
+    if method_is_cacheable && status.is_success() {
+        let meta = EntryMeta {
+            url: origin_url.clone(),
+            created_at: unix_now_secs(),
+            size_bytes: body.len() as u64,
+            extension: extract_extension(&path),
+            status: status.as_u16(),
+            content_type: content_type.clone(),
+        };
+        if let Err(error) = state
+            .disk_cache
+            .store(&domain_id, &cache_key, body.clone(), meta, max_size_mb, &policy_name)
+            .await
+        {
+            log_error(Box::new(error));
+        }
+    }
+
     log_info(format!(
         "{} — served {} bytes from origin",
-        origin_response.status.as_u16(),
-        origin_response.body.len()
+        status.as_u16(),
+        body.len()
     ));
-    let mut builder = Response::builder().status(origin_response.status);
-    if let Some(content_type) = origin_response.content_type {
-        builder = builder.header("content-type", content_type);
+    build_relay_response(status, content_type.as_deref(), body)
+}
+
+/// Construye una `Response` de axum a partir del status + content-type
+/// opcional + body. Usada para servir tanto HIT del cache como MISS post-fetch.
+fn build_relay_response(status: StatusCode, content_type: Option<&str>, body: Vec<u8>) -> Response {
+    let mut builder = Response::builder().status(status);
+    if let Some(ct) = content_type {
+        builder = builder.header("content-type", ct);
     }
     builder
-        .body(Body::from(origin_response.body))
+        .body(Body::from(body))
         .unwrap_or_else(|_| {
             (StatusCode::INTERNAL_SERVER_ERROR, "response build failed").into_response()
         })
+}
+
+/// Extrae la extensión (sin punto, lowercased) del último segmento del
+/// path. `/wiki/Rust.html` → `"html"`. `/` o sin extensión → `""`.
+fn extract_extension(path: &str) -> String {
+    path.rsplit('/')
+        .next()
+        .and_then(|segment| segment.rsplit_once('.'))
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// Devuelve el tiempo actual en segundos desde la epoch Unix. Si el
+/// reloj está antes de 1970 (no debería pasar), devuelve 0.
+fn unix_now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 /// Resuelve el `domain_id` de la request soportando HTTP/1.1 y HTTP/2,
