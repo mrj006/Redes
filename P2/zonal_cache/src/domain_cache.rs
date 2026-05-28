@@ -100,19 +100,25 @@ impl DomainConfigCache {
                 );
                 Ok(fresh)
             }
-            Err(error) => {
-                // Node API no respondió. Si tenemos una entrada stale,
-                // servirla como mejor esfuerzo y dejar un warning en
-                // logs para que el operador note la degradación.
+            Err(BackendError::Unreachable(detail)) => {
+                // Node API caído o 5xx. Si tenemos una entrada stale, la
+                // servimos como mejor esfuerzo (degradación graciosa).
                 let map = self.inner.read();
                 if let Some(entry) = map.get(domain_id) {
                     log_info(format!(
-                        "serving stale config for {} (Node API error: {})",
-                        domain_id, error
+                        "serving stale config for {} (Node API unreachable: {})",
+                        domain_id, detail
                     ));
                     return Ok(entry.config.clone());
                 }
-                Err(error)
+                Err(BackendError::Unreachable(detail))
+            }
+            Err(BackendError::DomainNotFound(domain)) => {
+                // El Node API confirmó que el dominio NO existe. Si
+                // teníamos una entrada vieja, la evictamos: servir caché
+                // de un dominio borrado es incorrecto.
+                self.inner.write().remove(domain_id);
+                Err(BackendError::DomainNotFound(domain))
             }
         }
     }
@@ -317,5 +323,55 @@ mod tests {
 
         apache_mock.assert_async().await;
         java_mock.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_domain_not_found_and_evicts_stale() {
+        let mut server = mockito::Server::new_async().await;
+
+        // Llenamos el cache con un 200 inicial.
+        let success_mock = server
+            .mock("GET", "/api/cache/domains/gone/config")
+            .with_status(200)
+            .with_body(sample_config_json("gone"))
+            .expect(1)
+            .create_async()
+            .await;
+
+        let cache = build_cache_with_mock_url(server.url(), 0);
+        cache.get_or_fetch("gone").await.unwrap();
+        success_mock.assert_async().await;
+
+        tokio::time::sleep(Duration::from_millis(5)).await;
+
+        // Ahora el Node API responde 404: el dominio fue borrado.
+        let not_found_mock = server
+            .mock("GET", "/api/cache/domains/gone/config")
+            .with_status(404)
+            .with_body(r#"{"error":"not found"}"#)
+            .create_async()
+            .await;
+
+        let result = cache.get_or_fetch("gone").await;
+        assert!(
+            matches!(result, Err(BackendError::DomainNotFound(_))),
+            "DomainNotFound debe propagarse aun con stale entry; got {:?}",
+            result
+        );
+        not_found_mock.assert_async().await;
+
+        // La entrada stale debe haberse evictado: si el Node API ahora
+        // responde 200, la siguiente llamada debe pegarle de nuevo (no
+        // servir lo evictado).
+        let refetch_mock = server
+            .mock("GET", "/api/cache/domains/gone/config")
+            .with_status(200)
+            .with_body(sample_config_json("gone"))
+            .expect(1)
+            .create_async()
+            .await;
+
+        cache.get_or_fetch("gone").await.unwrap();
+        refetch_mock.assert_async().await;
     }
 }
