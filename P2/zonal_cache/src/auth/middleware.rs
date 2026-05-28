@@ -1,6 +1,9 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use axum::http::HeaderMap;
 
 use crate::auth::cookie::extract_cookie;
+use crate::jwt;
 use crate::server::state::AppState;
 
 /// Resultado de la fase de auth aplicada a un request entrante.
@@ -45,8 +48,13 @@ pub async fn run_auth(
         };
     }
 
+    let now_secs = unix_now_secs();
+
     // Camino 2: cookie de sesión
     if let Some(session_value) = extract_cookie(headers, &state.session_cookie_name) {
+        if jwt::is_expired(&session_value, now_secs) {
+            return AuthOutcome::Redirect;
+        }
         return match state.client.verify_session(&session_value, domain_id).await {
             Ok(true) => AuthOutcome::Authenticated,
             Ok(false) => AuthOutcome::Redirect,
@@ -60,6 +68,9 @@ pub async fn run_auth(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
     {
+        if jwt::is_expired(bearer, now_secs) {
+            return AuthOutcome::Redirect;
+        }
         return match state.client.verify_session(bearer, domain_id).await {
             Ok(true) => AuthOutcome::Authenticated,
             Ok(false) => AuthOutcome::Redirect,
@@ -69,4 +80,15 @@ pub async fn run_auth(
 
     // Sin credenciales
     AuthOutcome::Redirect
+}
+
+/// Devuelve el tiempo actual en segundos desde la epoch Unix. Si el reloj
+/// del sistema está antes de 1970 (no debería pasar), devuelve 0; eso
+/// solo deshabilita el pre-check de `exp` (todo token parece futuro),
+/// igual el backend va a validar.
+fn unix_now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }

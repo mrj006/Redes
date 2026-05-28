@@ -21,6 +21,7 @@ mod auth;
 mod domain_cache;
 mod env;
 mod error;
+mod jwt;
 mod models;
 mod node_api;
 mod origin;

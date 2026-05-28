@@ -51,6 +51,10 @@ axum-server = { version = "0.7", features = ["tls-rustls"] }
 # panic. Elegimos `ring` explicito en runtime para resolver la ambiguedad.
 rustls = "0.23"
 
+# Decode base64url del payload del JWT en `jwt::read_expiry` (lee el
+# claim `exp` sin verificar firma; la firma la verifica el Node API).
+base64 = "0.22"
+
 [dev-dependencies]
 # Servidor HTTP mock para tests de `node_api::client`. Permite asserts
 # deterministicos sobre URL, headers, body de cada request sin tocar
