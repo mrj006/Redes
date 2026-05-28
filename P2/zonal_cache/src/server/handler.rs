@@ -91,19 +91,26 @@ pub async fn handle_request(
 
     // Paso 6: fetch al origen derivado del pattern matcheado.
     log_info(format!("origin fetch {}", origin_url));
-    let body = match fetch_origin(&origin_url).await {
-        Ok(bytes) => bytes,
+    let origin_response = match fetch_origin(&origin_url).await {
+        Ok(response) => response,
         Err(error) => {
             log_error(Box::new(error));
             return (StatusCode::BAD_GATEWAY, "origin fetch failed").into_response();
         }
     };
 
-    // Paso 7: responder.
-    log_info(format!("200 — served {} bytes", body.len()));
-    Response::builder()
-        .status(StatusCode::OK)
-        .body(Body::from(body))
+    // Paso 7: relayar status + content-type del origen al cliente.
+    log_info(format!(
+        "{} — served {} bytes from origin",
+        origin_response.status.as_u16(),
+        origin_response.body.len()
+    ));
+    let mut builder = Response::builder().status(origin_response.status);
+    if let Some(content_type) = origin_response.content_type {
+        builder = builder.header("content-type", content_type);
+    }
+    builder
+        .body(Body::from(origin_response.body))
         .unwrap_or_else(|_| {
             (StatusCode::INTERNAL_SERVER_ERROR, "response build failed").into_response()
         })
@@ -150,13 +157,22 @@ fn slugify_host(host: &str) -> String {
     host.to_ascii_lowercase().replace('.', "-")
 }
 
-/// Hace GET a la URL del origen ya resuelta y devuelve el cuerpo. El
-/// origen se deriva del `pattern` de la regla matcheada, no de un mapa
-/// aparte.
+/// Respuesta del servidor origen lista para relayar al cliente. Contiene
+/// el status crudo (no interpretado) + `content-type` si vino + body.
+pub struct OriginResponse {
+    pub status: StatusCode,
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+}
+
+/// Hace GET a la URL del origen ya resuelta y devuelve `OriginResponse`.
+/// No interpreta el status: un 404 del origen se devuelve como 404, no
+/// como error. Solo falla de red (no resolvió, timeout, etc.) retorna
+/// `Err`, que el handler traduce a 502.
 ///
 /// Layer 7 lo reemplazará por un fetcher con disk caching real y manejo
 /// de respuestas que no son cuerpos completos (streaming, gzip, etc.).
-pub async fn fetch_origin(origin_url: &str) -> Result<Vec<u8>, std::io::Error> {
+pub async fn fetch_origin(origin_url: &str) -> Result<OriginResponse, std::io::Error> {
     let response = reqwest::Client::new()
         .get(origin_url)
         .header("User-Agent", "zonal-cache/0.1")
@@ -164,19 +180,24 @@ pub async fn fetch_origin(origin_url: &str) -> Result<Vec<u8>, std::io::Error> {
         .await
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
 
-    if !response.status().is_success() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("origin returned status {}", response.status().as_u16()),
-        ));
-    }
+    let status = StatusCode::from_u16(response.status().as_u16())
+        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.to_string());
 
     let bytes = response
         .bytes()
         .await
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
 
-    Ok(bytes.to_vec())
+    Ok(OriginResponse {
+        status,
+        content_type,
+        body: bytes.to_vec(),
+    })
 }
 
 /// Construye una respuesta HTTP 302 al UI de login. Usada cuando el
