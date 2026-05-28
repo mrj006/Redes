@@ -8,32 +8,37 @@ use crate::origin::OriginClient;
 ///
 /// Se construye una sola vez en `main`, se envuelve en `Arc` y se
 /// inyecta en cada request vía el extractor `Extension` de axum. Los
-/// handlers clonan el `Arc` (barato, solo bumpea un contador) y leen
-/// los campos según necesiten.
+/// handlers clonan el `Arc` externo (barato, solo bumpea un contador) y
+/// leen los campos según necesiten.
 ///
-/// `client` y `cache` ya son `Arc` internamente: el primero porque el
-/// cache también lo comparte, el segundo porque el handler accede a
-/// él en cada request concurrente.
+/// Sharing model — `client` aparece "dos veces" (acá y dentro de
+/// `DomainConfigCache`) pero es el MISMO objeto: un único
+/// `NodeApiClient` envuelto en `Arc`, con dos handles compartidos. El
+/// `Arc` se construye en `main` y se clona al pasarlo al cache; ambos
+/// punteros refieren al mismo pool de conexiones HTTP/TLS y al mismo
+/// estado interno. No hay duplicación de objeto, solo de refcount.
 pub struct AppState {
-    /// Cliente HTTPS hacia el Node.js API. Layer 5 lo usa para auth
-    /// (verify_api_key, verify_session, login). El cache también
-    /// sostiene su propio Arc al mismo cliente.
+    /// Cliente HTTPS hacia el Node.js API. Lo usa el middleware de auth
+    /// (`verify_api_key`, `verify_session`). El cache (`self.cache`)
+    /// sostiene un clone del MISMO `Arc`, no un objeto separado.
     pub client: Arc<NodeApiClient>,
 
-    /// Cache de config en memoria con TTL.
+    /// Cache en memoria de configuraciones de dominio con TTL. Su
+    /// implementación sostiene un clone del Arc de `self.client` para
+    /// poder hacer fetch cuando hay miss.
     pub cache: Arc<DomainConfigCache>,
 
-    /// Cliente HTTP hacia los servidores origen, compartido entre
-    /// requests para reusar el pool de conexiones TCP/TLS y aplicar
-    /// timeouts uniformes.
+    /// Cliente HTTP hacia los servidores origen. Pool compartido entre
+    /// requests, con `connect_timeout` y `timeout` uniformes para
+    /// evitar que un origen lento cuelgue handlers indefinidamente.
     pub origin_client: Arc<OriginClient>,
 
-    /// URL del UI para emitir redirects 302 cuando un cliente llega
-    /// sin credenciales o con sesión inválida.
+    /// URL del UI para emitir redirects 302 cuando un cliente llega sin
+    /// credenciales o con sesión inválida. El login y el logout son
+    /// del UI; el cache solo redirige al form externo.
     pub ui_login_url: String,
 
-    /// Nombre del cookie HTTP que transporta el JWT de sesión, para
-    /// que el middleware sepa de qué cookie LEER el token entrante.
+    /// Nombre del cookie HTTP del que el middleware LEE el JWT entrante.
     /// El cache no setea ni borra cookies (eso lo hace el UI). Default
     /// `"zonal_session"`. Configurable vía env `SESSION_COOKIE_NAME`.
     pub session_cookie_name: String,
