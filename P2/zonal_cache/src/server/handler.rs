@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 
 use crate::auth::middleware::{run_auth, AuthOutcome};
 use crate::error::{log_error, log_info};
-use crate::pattern::matcher::find_best_match;
+use crate::pattern::matcher::{build_origin_url, find_best_match};
 use crate::server::state::AppState;
 
 /// Handler raíz de Layer 5. Maneja CUALQUIER request HTTP entrante
@@ -16,9 +16,10 @@ use crate::server::state::AppState;
 /// 1. Extraer `domain_id` desde el header `Host`. Sin Host → 400.
 /// 2. Validar auth contra el Node.js API (api-key o sesión).
 /// 3. Pedir la configuración del dominio al cache.
-/// 4. Hacer pattern match de la URL contra `cfg.urls`.
+/// 4. Matchear el path entrante contra `config.urls` (gana el patrón
+///    con más caracteres literales).
 /// 5. Cache de disco: stub Layer 7 (siempre MISS).
-/// 6. Fetch al origen via `ORIGIN_MAP`.
+/// 6. Derivar la URL del origen del `pattern` matcheado y hacer fetch.
 /// 7. Responder.
 pub async fn handle_request(
     Extension(state): Extension<Arc<AppState>>,
@@ -36,7 +37,6 @@ pub async fn handle_request(
     };
 
     let path = uri.path().to_string();
-    let request_url = build_request_url(&domain_id, &path);
     log_info(format!("handle {} {}", domain_id, path));
 
     // Paso 2: auth.
@@ -74,22 +74,25 @@ pub async fn handle_request(
         }
     };
 
-    // Paso 4: pattern match.
-    let matched = match find_best_match(&request_url, &config.urls) {
+    // Paso 4: pattern match contra el path entrante.
+    let matched = match find_best_match(&path, &config.urls) {
         Some(matched) => matched,
         None => {
-            log_info(format!("404 — no URL pattern matched {}", request_url));
+            log_info(format!("404 — no URL rule matched {} {}", domain_id, path));
             return (StatusCode::NOT_FOUND, "no URL rule matches").into_response();
         }
     };
     log_info(format!("matched url rule '{}'", matched.id));
 
+    let origin_url = build_origin_url(&matched.pattern, &path);
+
     // Paso 5: disk cache stub. Siempre MISS en Layer 5; Layer 7 lo
     // reemplaza por lookup real sobre disco.
     log_info("disk MISS (Layer 7 stub)".to_string());
 
-    // Paso 6: fetch al origen.
-    let body = match fetch_origin(&domain_id, &path, &state).await {
+    // Paso 6: fetch al origen derivado del pattern matcheado.
+    log_info(format!("origin fetch {}", origin_url));
+    let body = match fetch_origin(&origin_url).await {
         Ok(bytes) => bytes,
         Err(error) => {
             log_error(Box::new(error));
@@ -107,14 +110,20 @@ pub async fn handle_request(
         })
 }
 
-/// Resuelve el `domain_id` de la request soportando HTTP/1.1 y HTTP/2.
+/// Resuelve el `domain_id` de la request soportando HTTP/1.1 y HTTP/2,
+/// y traduciendo el nombre al formato que el Node API usa como doc id.
 ///
 /// HTTP/1.1 transporta el host en el header `Host`. HTTP/2 (negociado
 /// sobre TLS vía ALPN) no usa ese header: el authority viaja en el
 /// pseudo-header `:authority`, que axum expone en el URI. Por eso
 /// probamos primero el header `Host` y, si falta o está vacío, caemos
-/// al host del URI. El puerto (`host:8443`) se descarta porque los
-/// `domain_id` del modelo son nombres pelados.
+/// al host del URI. El puerto se descarta.
+///
+/// Después se aplica el slug que usa el Node API al crear el dominio
+/// (puntos a guiones, minúsculas), porque el endpoint
+/// `/api/cache/domains/:id/config` keyea por ese doc id ya slugificado.
+/// El cliente puede mandar `Host: example.com` natural y el cache lo
+/// traduce a `example-com`.
 pub fn extract_domain_id(headers: &HeaderMap, uri: &Uri) -> Option<String> {
     let from_header = headers
         .get("host")
@@ -123,50 +132,36 @@ pub fn extract_domain_id(headers: &HeaderMap, uri: &Uri) -> Option<String> {
         .filter(|value| !value.is_empty())
         .map(strip_port);
 
-    from_header.or_else(|| uri.host().map(strip_port))
+    from_header
+        .or_else(|| uri.host().map(strip_port))
+        .map(|host| slugify_host(&host))
 }
 
-/// Descarta el puerto de un host del estilo `wikitest:8443`, devolviendo
-/// solo `wikitest`. Si no hay puerto, devuelve el host tal cual.
+/// Descarta el puerto de un host del estilo `example.com:8443`,
+/// devolviendo solo el host. Si no hay puerto, devuelve el host tal cual.
 fn strip_port(host: &str) -> String {
     host.split(':').next().unwrap_or(host).to_string()
 }
 
-/// Construye la URL canónica que `find_best_match` recibe, concatenando
-/// el host con el path. Ejemplo: `("apache.local", "/index.html")` →
-/// `"apache.local/index.html"`.
-pub fn build_request_url(domain_id: &str, path: &str) -> String {
-    // path siempre empieza con '/'; al concatenar evitamos doble slash.
-    let path_stripped = path.strip_prefix('/').unwrap_or(path);
-    if path_stripped.is_empty() {
-        domain_id.to_string()
-    } else {
-        format!("{}/{}", domain_id, path_stripped)
-    }
+/// Aplica la regla de slug que el Node API usa al persistir el dominio:
+/// pasa el host a minúsculas y reemplaza los puntos por guiones. Refleja
+/// la lógica del Node API para que el cliente pueda mandar el nombre
+/// natural y el cache encuentre el doc id correcto.
+fn slugify_host(host: &str) -> String {
+    host.to_ascii_lowercase().replace('.', "-")
 }
 
-/// Stub de Layer 7. En cache MISS, Layer 5 reenvía la request al
-/// origen mapeado en `ORIGIN_MAP`. Si el host no está en el mapa o el
-/// fetch falla, devuelve un `io::Error`.
+/// Hace GET a la URL del origen ya resuelta y devuelve el cuerpo. El
+/// origen se deriva del `pattern` de la regla matcheada, no de un mapa
+/// aparte.
 ///
-/// Layer 7 lo reemplazará por un fetcher con disk caching real,
-/// soporte de los 4 tipos de origen del spec, y manejo de respuestas
-/// que no son cuerpos completos (streaming, gzip, etc.).
-pub async fn fetch_origin(
-    domain_id: &str,
-    path: &str,
-    state: &AppState,
-) -> Result<Vec<u8>, std::io::Error> {
-    let origin_base = state.origin_map.get(domain_id).ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("no origin mapping for host {}", domain_id),
-        )
-    })?;
-
-    let url = format!("{}{}", origin_base.trim_end_matches('/'), path);
-
-    let response = reqwest::get(&url)
+/// Layer 7 lo reemplazará por un fetcher con disk caching real y manejo
+/// de respuestas que no son cuerpos completos (streaming, gzip, etc.).
+pub async fn fetch_origin(origin_url: &str) -> Result<Vec<u8>, std::io::Error> {
+    let response = reqwest::Client::new()
+        .get(origin_url)
+        .header("User-Agent", "zonal-cache/0.1")
+        .send()
         .await
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
 

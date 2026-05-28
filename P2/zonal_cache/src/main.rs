@@ -14,7 +14,7 @@ use crate::domain_cache::DomainConfigCache;
 use crate::env::env::get_env;
 use crate::error::{log_error, log_info};
 use crate::node_api::client::NodeApiClient;
-use crate::server::state::{parse_origin_map, AppState};
+use crate::server::state::AppState;
 
 mod auth;
 mod domain_cache;
@@ -106,15 +106,6 @@ async fn main() {
         }
     };
 
-    let origin_map_raw = match get_env("ORIGIN_MAP") {
-        Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
-    };
-    let origin_map = parse_origin_map(&origin_map_raw);
-
     // Variables de cookie son opcionales: tienen defaults razonables si
     // no están en el entorno. No usamos `get_env` (que falla si falta);
     // leemos `std::env::var` directo y caemos a default.
@@ -153,7 +144,6 @@ async fn main() {
         client,
         cache,
         ui_login_url,
-        origin_map,
         session_cookie_name,
         session_cookie_max_age_secs,
         session_cookie_secure,

@@ -78,7 +78,7 @@ pub async fn start_server_https(
 
 #[cfg(test)]
 mod tests {
-    use super::handler::{build_request_url, extract_domain_id};
+    use super::handler::extract_domain_id;
     use axum::http::{HeaderMap, Uri};
 
     fn headers_with_host(value: &str) -> HeaderMap {
@@ -93,11 +93,29 @@ mod tests {
     }
 
     #[test]
-    fn extract_domain_id_returns_host_value() {
+    fn extract_domain_id_slugifies_dotted_host() {
         let headers = headers_with_host("apache.local");
         assert_eq!(
             extract_domain_id(&headers, &origin_form_uri()),
-            Some("apache.local".to_string())
+            Some("apache-local".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_domain_id_returns_host_unchanged_when_no_dots() {
+        let headers = headers_with_host("ext-http");
+        assert_eq!(
+            extract_domain_id(&headers, &origin_form_uri()),
+            Some("ext-http".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_domain_id_lowercases_host() {
+        let headers = headers_with_host("Example.COM");
+        assert_eq!(
+            extract_domain_id(&headers, &origin_form_uri()),
+            Some("example-com".to_string())
         );
     }
 
@@ -131,32 +149,6 @@ mod tests {
             extract_domain_id(&headers, &uri),
             Some("wikitest".to_string())
         );
-    }
-
-    #[test]
-    fn build_request_url_concatenates_host_and_path() {
-        assert_eq!(
-            build_request_url("apache.local", "/index.html"),
-            "apache.local/index.html"
-        );
-    }
-
-    #[test]
-    fn build_request_url_strips_leading_slash() {
-        assert_eq!(
-            build_request_url("apache.local", "/api/users"),
-            "apache.local/api/users"
-        );
-    }
-
-    #[test]
-    fn build_request_url_handles_root_path() {
-        assert_eq!(build_request_url("apache.local", "/"), "apache.local");
-    }
-
-    #[test]
-    fn build_request_url_handles_empty_path() {
-        assert_eq!(build_request_url("apache.local", ""), "apache.local");
     }
 
     #[tokio::test]

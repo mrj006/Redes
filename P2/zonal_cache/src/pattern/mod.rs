@@ -2,11 +2,10 @@ pub mod matcher;
 
 #[cfg(test)]
 mod tests {
-    use super::matcher::find_best_match;
+    use super::matcher::{build_origin_url, find_best_match, split_origin_and_path};
     use crate::models::url_config::UrlConfig;
 
-    // Helper para crear UrlConfig de prueba. ttl/policy/extensions no
-    // afectan al matcher, solo importa el campo `pattern`.
+    // El matcher solo mira `pattern` (URL completa del origen).
     fn make_config(id: &str, pattern: &str) -> UrlConfig {
         UrlConfig {
             id: id.into(),
@@ -18,103 +17,122 @@ mod tests {
     }
 
     #[test]
-    fn exact_match() {
-        let configs = vec![make_config("exact", "apache.local/index.html")];
-        let matched = find_best_match("apache.local/index.html", &configs).unwrap();
+    fn splits_scheme_host_from_path() {
+        assert_eq!(
+            split_origin_and_path("https://en.wikipedia.org/wiki/*"),
+            ("https://en.wikipedia.org", "/wiki/*")
+        );
+    }
+
+    #[test]
+    fn splits_host_with_port() {
+        assert_eq!(
+            split_origin_and_path("http://java-api.svc:8080/api/*"),
+            ("http://java-api.svc:8080", "/api/*")
+        );
+    }
+
+    #[test]
+    fn split_without_path_yields_root() {
+        assert_eq!(
+            split_origin_and_path("http://apache-svc"),
+            ("http://apache-svc", "/")
+        );
+    }
+
+    #[test]
+    fn match_exact_path() {
+        let configs = vec![make_config("exact", "http://apache-svc/index.html")];
+        let matched = find_best_match("/index.html", &configs).unwrap();
         assert_eq!(matched.id, "exact");
     }
 
     #[test]
-    fn prefix_wildcard_matches() {
-        let configs = vec![make_config("prefix", "apache.local/*")];
-        let matched = find_best_match("apache.local/foo", &configs).unwrap();
-        assert_eq!(matched.id, "prefix");
+    fn match_prefix_wildcard() {
+        let configs = vec![make_config("root", "http://apache-svc/*")];
+        let matched = find_best_match("/anything/here", &configs).unwrap();
+        assert_eq!(matched.id, "root");
     }
 
     #[test]
-    fn suffix_wildcard_matches() {
-        let configs = vec![make_config("suffix", "*.foo.com")];
-        let matched = find_best_match("api.foo.com", &configs).unwrap();
-        assert_eq!(matched.id, "suffix");
-    }
-
-    #[test]
-    fn contains_wildcard_matches() {
-        let configs = vec![make_config("contains", "*api*")];
-        let matched = find_best_match("x.api.foo.bar", &configs).unwrap();
-        assert_eq!(matched.id, "contains");
-    }
-
-    #[test]
-    fn longest_literal_wins() {
+    fn longest_literal_path_wins() {
         let configs = vec![
-            make_config("short", "apache.local/*"),
-            make_config("long", "apache.local/api/*"),
+            make_config("root", "http://apache-svc/*"),
+            make_config("api", "http://apache-svc/api/*"),
         ];
-        let matched = find_best_match("apache.local/api/x", &configs).unwrap();
-        assert_eq!(matched.id, "long");
+        let matched = find_best_match("/api/items", &configs).unwrap();
+        assert_eq!(matched.id, "api");
+    }
+
+    #[test]
+    fn distinct_path_prefixes_pick_correctly() {
+        let configs = vec![
+            make_config("articles", "https://en.wikipedia.org/wiki/*"),
+            make_config("assets", "https://en.wikipedia.org/static/*"),
+        ];
+        assert_eq!(
+            find_best_match("/wiki/Rust", &configs).unwrap().id,
+            "articles"
+        );
+        assert_eq!(
+            find_best_match("/static/main.css", &configs).unwrap().id,
+            "assets"
+        );
     }
 
     #[test]
     fn no_match_returns_none() {
-        let configs = vec![make_config("apache", "apache.local/*")];
-        let matched = find_best_match("other.com/x", &configs);
-        assert!(matched.is_none());
-    }
-
-    #[test]
-    fn star_alone_matches_anything() {
-        let configs = vec![make_config("all", "*")];
-        let matched = find_best_match("anything", &configs).unwrap();
-        assert_eq!(matched.id, "all");
-    }
-
-    #[test]
-    fn multiple_only_one_matches() {
-        let configs = vec![
-            make_config("a", "a.com/*"),
-            make_config("x", "x.com/*"),
-            make_config("z", "z.com/*"),
-        ];
-        let matched = find_best_match("x.com/y", &configs).unwrap();
-        assert_eq!(matched.id, "x");
-    }
-
-    #[test]
-    fn tie_first_wins() {
-        // both patterns score 13 literal chars; first one in the slice wins
-        let configs = vec![
-            make_config("first", "apache.local/*"),
-            make_config("second", "*.local/api"),
-        ];
-        let matched = find_best_match("apache.local/api", &configs).unwrap();
-        assert_eq!(matched.id, "first");
-    }
-
-    #[test]
-    fn longer_beats_universal() {
-        let configs = vec![
-            make_config("all", "*"),
-            make_config("specific", "apache.local/api/*"),
-        ];
-        let matched = find_best_match("apache.local/api/x", &configs).unwrap();
-        assert_eq!(matched.id, "specific");
+        let configs = vec![make_config("api", "http://svc/api/*")];
+        assert!(find_best_match("/other", &configs).is_none());
     }
 
     #[test]
     fn empty_configs_returns_none() {
         let configs: Vec<UrlConfig> = vec![];
-        let matched = find_best_match("apache.local/x", &configs);
-        assert!(matched.is_none());
+        assert!(find_best_match("/x", &configs).is_none());
     }
 
     #[test]
-    fn exact_beats_suffix() {
+    fn tie_first_wins() {
         let configs = vec![
-            make_config("suffix", "*.local/x"),
-            make_config("exact", "apache.local/x"),
+            make_config("first", "http://a-svc/api"),
+            make_config("second", "http://b-svc/api"),
         ];
-        let matched = find_best_match("apache.local/x", &configs).unwrap();
-        assert_eq!(matched.id, "exact");
+        let matched = find_best_match("/api", &configs).unwrap();
+        assert_eq!(matched.id, "first");
+    }
+
+    #[test]
+    fn specific_beats_root_wildcard() {
+        let configs = vec![
+            make_config("root", "http://svc/*"),
+            make_config("api", "http://svc/api/*"),
+        ];
+        let matched = find_best_match("/api/x", &configs).unwrap();
+        assert_eq!(matched.id, "api");
+    }
+
+    #[test]
+    fn origin_url_keeps_incoming_path() {
+        assert_eq!(
+            build_origin_url("https://en.wikipedia.org/wiki/*", "/wiki/Rust"),
+            "https://en.wikipedia.org/wiki/Rust"
+        );
+    }
+
+    #[test]
+    fn origin_url_root_path() {
+        assert_eq!(
+            build_origin_url("http://apache-svc/*", "/"),
+            "http://apache-svc/"
+        );
+    }
+
+    #[test]
+    fn origin_url_with_port() {
+        assert_eq!(
+            build_origin_url("http://java-api.svc:8080/api/*", "/api/items"),
+            "http://java-api.svc:8080/api/items"
+        );
     }
 }

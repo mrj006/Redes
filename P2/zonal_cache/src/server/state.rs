@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::domain_cache::DomainConfigCache;
@@ -27,11 +26,6 @@ pub struct AppState {
     /// sin credenciales o con sesión inválida.
     pub ui_login_url: String,
 
-    /// Mapa de host → URL base del origen al que se reenvía la request
-    /// en cache MISS. Parseado en `main` desde la variable de entorno
-    /// `ORIGIN_MAP`.
-    pub origin_map: HashMap<String, String>,
-
     /// Nombre del cookie HTTP que transporta el JWT de sesión. Default
     /// `"zonal_session"`. Configurable vía env `SESSION_COOKIE_NAME`.
     pub session_cookie_name: String,
@@ -54,7 +48,6 @@ impl AppState {
         client: Arc<NodeApiClient>,
         cache: Arc<DomainConfigCache>,
         ui_login_url: String,
-        origin_map: HashMap<String, String>,
         session_cookie_name: String,
         session_cookie_max_age_secs: i64,
         session_cookie_secure: bool,
@@ -63,84 +56,9 @@ impl AppState {
             client,
             cache,
             ui_login_url,
-            origin_map,
             session_cookie_name,
             session_cookie_max_age_secs,
             session_cookie_secure,
         })
-    }
-}
-
-/// Parsea el formato `"host1=url1,host2=url2"` a un HashMap.
-///
-/// Entradas vacías o malformadas se ignoran silenciosamente; un valor
-/// completamente vacío devuelve un mapa vacío. Sin error porque queremos
-/// boot resiliente: si el operador olvida configurar ORIGIN_MAP, el
-/// proceso arranca y devuelve 502 a las requests, en vez de no arrancar.
-pub fn parse_origin_map(raw: &str) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    for entry in raw.split(',') {
-        let entry = entry.trim();
-        if entry.is_empty() {
-            continue;
-        }
-        if let Some((host, url)) = entry.split_once('=') {
-            let host = host.trim();
-            let url = url.trim();
-            if !host.is_empty() && !url.is_empty() {
-                map.insert(host.to_string(), url.to_string());
-            }
-        }
-    }
-    map
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_single_entry() {
-        let map = parse_origin_map("apache.local=http://apache-internal");
-        assert_eq!(map.len(), 1);
-        assert_eq!(
-            map.get("apache.local").map(String::as_str),
-            Some("http://apache-internal")
-        );
-    }
-
-    #[test]
-    fn parses_multiple_entries() {
-        let map = parse_origin_map(
-            "apache.local=http://apache-internal,wikipedia.org=https://en.wikipedia.org",
-        );
-        assert_eq!(map.len(), 2);
-        assert_eq!(
-            map.get("wikipedia.org").map(String::as_str),
-            Some("https://en.wikipedia.org")
-        );
-    }
-
-    #[test]
-    fn empty_string_yields_empty_map() {
-        let map = parse_origin_map("");
-        assert!(map.is_empty());
-    }
-
-    #[test]
-    fn ignores_malformed_entries() {
-        let map = parse_origin_map("ok=http://x,nokey,=novalue,name=,empty=,b=http://y");
-        assert_eq!(map.len(), 2);
-        assert!(map.contains_key("ok"));
-        assert!(map.contains_key("b"));
-    }
-
-    #[test]
-    fn trims_whitespace() {
-        let map = parse_origin_map("  apache.local  =  http://apache-internal  ");
-        assert_eq!(
-            map.get("apache.local").map(String::as_str),
-            Some("http://apache-internal")
-        );
     }
 }
