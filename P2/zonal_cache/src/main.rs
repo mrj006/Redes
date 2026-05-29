@@ -7,14 +7,14 @@
 //! y HTTPS (Layer 8) en paralelo. El cache de disco (Layer 7) se añade
 //! en una capa posterior.
 
-use std::io::{Error, ErrorKind};
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::cache::DiskCache;
 use crate::domain_cache::DomainConfigCache;
-use crate::env::env::get_env;
-use crate::error::{log_error, log_info};
+use crate::env::env::{get_env, get_env_or_default};
+use crate::error::{generic_error, log_fatal, log_info};
 use crate::node_api::client::NodeApiClient;
 use crate::origin::OriginClient;
 use crate::server::state::AppState;
@@ -54,21 +54,14 @@ async fn main() {
         .install_default()
         .is_err()
     {
-        log_error(Box::new(Error::new(
-            ErrorKind::Other,
-            "failed to install rustls CryptoProvider",
-        )));
-        std::process::exit(1);
+        log_fatal(generic_error("Failed to install rustls crypto provider!".to_string()));
     }
 
     log_info("Environment variables loaded successfully.".to_string());
 
     let zone_name = match get_env("ZONE_NAME") {
         Ok(zone) => zone,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     let port_http = parse_port("LISTEN_PORT_HTTP");
@@ -76,74 +69,49 @@ async fn main() {
 
     let node_api_base_url = match get_env("NODE_API_BASE_URL") {
         Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     let node_api_key = match get_env("NODE_API_KEY") {
         Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     let config_ttl_secs = match get_env("CONFIG_TTL_SECS") {
         Ok(value) => value.parse::<u64>().unwrap_or_else(|_| {
-            log_error(Box::new(Error::new(
-                ErrorKind::Other,
-                "Invalid CONFIG_TTL_SECS value!",
-            )));
-            std::process::exit(1);
+            log_fatal(generic_error("Invalid CONFIG_TTL_SECS value!".to_string()));
         }),
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     let cache_root_path = match get_env("CACHE_ROOT_PATH") {
         Ok(value) => PathBuf::from(value),
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     let ui_login_url = match get_env("UI_LOGIN_URL") {
         Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     // Nombre del cookie de sesión es opcional con default. El cache solo
     // LEE esta cookie del request; no la setea ni la borra (eso es del UI).
-    let session_cookie_name = std::env::var("SESSION_COOKIE_NAME")
-        .unwrap_or_else(|_| "zonal_session".to_string());
+    let session_cookie_name = get_env_or_default("SESSION_COOKIE_NAME", "zonal_session");
 
     // Rutas del certificado y la llave TLS para Layer 8 (HTTPS). Son
     // requeridas: el server arranca con HTTPS o no arranca. No hacemos
     // downgrade silencioso a HTTP-only si faltan.
     let tls_cert_path = match get_env("TLS_CERT_PATH") {
         Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
     let tls_key_path = match get_env("TLS_KEY_PATH") {
         Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
-    };
+        Err(error) => log_fatal(Box::new(error)),
+        };
 
+    //TODO: de-couple this
     let client = Arc::new(NodeApiClient::new(node_api_base_url, node_api_key));
     let cache = Arc::new(DomainConfigCache::new(client.clone(), config_ttl_secs));
     let origin_client = Arc::new(OriginClient::new());
@@ -167,27 +135,18 @@ async fn main() {
         server::start_server_https(port_https, state, tls_cert_path, tls_key_path);
 
     if let Err(error) = tokio::try_join!(http_server, https_server) {
-        log_error(Box::new(error));
-        std::process::exit(1);
+        log_fatal(Box::new(error));
     }
 }
 
-/// Helper que lee una variable de puerto desde el entorno y la parsea
-/// a `u16`. Si falta o no parsea, loggea y termina el proceso.
-fn parse_port(var_name: &str) -> u16 {
+fn parse_port<T>(var_name: &str) -> T
+where T: FromStr {
     let raw = match get_env(var_name) {
         Ok(value) => value,
-        Err(error) => {
-            log_error(Box::new(error));
-            std::process::exit(1);
-        }
+        Err(error) => log_fatal(Box::new(error)),
     };
 
-    raw.parse::<u16>().unwrap_or_else(|_| {
-        log_error(Box::new(Error::new(
-            ErrorKind::Other,
-            format!("Invalid {} value!", var_name),
-        )));
-        std::process::exit(1);
+    raw.parse::<T>().unwrap_or_else(|_| {
+        log_fatal(generic_error(format!("Invalid {} value!", var_name)))
     })
 }
