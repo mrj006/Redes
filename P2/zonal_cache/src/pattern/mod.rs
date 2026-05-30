@@ -13,6 +13,8 @@ mod tests {
             ttl_secs: 60,
             policy: "LRU".into(),
             extensions: vec![],
+            max_size_mb: 10,
+            auth: vec!["apikey".to_string(), "user-pass".to_string()],
         }
     }
 

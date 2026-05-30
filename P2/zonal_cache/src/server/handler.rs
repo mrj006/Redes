@@ -83,7 +83,7 @@ pub async fn handle_request(
     let origin_url = build_origin_url(&matched.pattern, &path);
     let cache_key = derive_key(&domain_id, &origin_url);
     let ttl_secs = matched.ttl_secs as u64;
-    let max_size_mb = config.max_size_mb;
+    let max_size_mb = matched.max_size_mb;
     let policy_name = matched.policy.clone();
     let method_is_cacheable = method == Method::GET;
 
