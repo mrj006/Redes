@@ -12,7 +12,6 @@ const {
   createDomain,
   listDomains,
   getDomain,
-  updateDomain,
   deleteDomain,
   verifyDomain,
 } = require('../../src/services/domainService');
@@ -23,16 +22,15 @@ describe('createDomain', () => {
   test('genera domain_id como slug del nombre y txt_record con prefijo correcto', async () => {
     fs.setDoc.mockResolvedValue({});
 
-    const result = await createDomain('apache.local', 30);
+    const result = await createDomain('apache.local');
 
     expect(result.domain_id).toBe('apache-local');
     expect(result.txt_record).toMatch(/^proxycache-verify=/);
     expect(result.verified).toBe(false);
     expect(result.name).toBe('apache.local');
-    expect(result.max_size_mb).toBe(30);
+    expect(result.max_size_mb).toBeUndefined();
     expect(fs.setDoc).toHaveBeenCalledWith('domains', 'apache-local', expect.objectContaining({
       name: 'apache.local',
-      max_size_mb: 30,
       verified: false,
     }));
   });
@@ -41,7 +39,7 @@ describe('createDomain', () => {
 describe('listDomains', () => {
   test('mapea los documentos añadiendo domain_id desde id', async () => {
     fs.listDocs.mockResolvedValue([
-      { id: 'apache-local', name: 'apache.local', max_size_mb: 30, verified: true, txt_record: 'proxycache-verify=abc' },
+      { id: 'apache-local', name: 'apache.local', verified: true, txt_record: 'proxycache-verify=abc' },
     ]);
 
     const result = await listDomains();
@@ -52,7 +50,7 @@ describe('listDomains', () => {
 
 describe('getDomain', () => {
   test('devuelve el dominio si existe', async () => {
-    fs.getDoc.mockResolvedValue({ id: 'apache-local', name: 'apache.local', max_size_mb: 30, verified: false, txt_record: 'abc' });
+    fs.getDoc.mockResolvedValue({ id: 'apache-local', name: 'apache.local', verified: false, txt_record: 'abc' });
     const result = await getDomain('apache-local');
     expect(result.domain_id).toBe('apache-local');
   });
@@ -61,15 +59,6 @@ describe('getDomain', () => {
     fs.getDoc.mockResolvedValue(null);
     const result = await getDomain('no-existe');
     expect(result).toBeNull();
-  });
-});
-
-describe('updateDomain', () => {
-  test('actualiza solo max_size_mb', async () => {
-    fs.updateDoc.mockResolvedValue({});
-    const result = await updateDomain('apache-local', 50);
-    expect(fs.updateDoc).toHaveBeenCalledWith('domains', 'apache-local', { max_size_mb: 50 });
-    expect(result).toEqual({ domain_id: 'apache-local', max_size_mb: 50 });
   });
 });
 

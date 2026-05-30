@@ -123,10 +123,18 @@ describe('GET /api/cache/domains/:domain_id/config', () => {
   test('200 con config completa (dominio + URLs)', async () => {
     apikeyService.validateApiKey.mockResolvedValue({ id: 'key-1', domain_ids: ['apache-local'] });
     domainService.getDomain.mockResolvedValue({
-      domain_id: 'apache-local', name: 'apache.local', max_size_mb: 30,
+      domain_id: 'apache-local', name: 'apache.local',
     });
     urlService.listUrls.mockResolvedValue([
-      { url_id: 'url-1', pattern: 'apache.local/*', ttl_secs: 300, policy: 'LRU', extensions: ['html'] },
+      {
+        url_id: 'url-1',
+        pattern: 'http://apache-svc/*',
+        ttl_secs: 300,
+        policy: 'LRU',
+        extensions: ['html'],
+        max_size_mb: 30,
+        auth: ['apikey', 'user-pass'],
+      },
     ]);
 
     const res = await request(app)
@@ -137,6 +145,8 @@ describe('GET /api/cache/domains/:domain_id/config', () => {
     expect(res.body.name).toBe('apache.local');
     expect(res.body.urls).toHaveLength(1);
     expect(res.body.urls[0].policy).toBe('LRU');
+    expect(res.body.urls[0].max_size_mb).toBe(30);
+    expect(res.body.urls[0].auth).toEqual(['apikey', 'user-pass']);
   });
 
   test('401 sin x-api-key', async () => {

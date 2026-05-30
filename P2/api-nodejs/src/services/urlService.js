@@ -12,16 +12,18 @@ const VALID_POLICIES = ['LRU', 'LFU', 'FIFO', 'MRU', 'Random'];
 
 /**
  * Entrada:  domain_id {string}
- *           data {object} — { pattern, ttl_secs, policy, extensions }
- *             pattern    {string}   — patrón de URL con soporte wildcard (ej. "apache.local/*")
- *             ttl_secs   {number}   — tiempo de vida en segundos
- *             policy     {string}   — algoritmo de reemplazo: LRU|LFU|FIFO|MRU|Random
- *             extensions {string[]} — extensiones de archivo a cachear (ej. ["html","css","js"])
+ *           data {object} — { pattern, ttl_secs, policy, extensions, max_size_mb, auth }
+ *             pattern     {string}   — URL completa del origen con wildcard (ej. "http://apache-svc/*")
+ *             ttl_secs    {number}   — tiempo de vida en segundos
+ *             policy      {string}   — algoritmo de reemplazo: LRU|LFU|FIFO|MRU|Random
+ *             extensions  {string[]} — extensiones a cachear (ej. ["html","css","js"])
+ *             max_size_mb {number}   — cuota de disco para ESTA url
+ *             auth        {string[]} — métodos permitidos: subconjunto de ["apikey","user-pass"]
  * Proceso:  Valida que la policy sea válida, genera un url_id con uuid,
  *           escribe el documento en la subcolección de Firestore.
- * Salida:   {object} documento creado: { url_id, pattern, ttl_secs, policy, extensions }
+ * Salida:   {object} documento creado con url_id + todos los campos
  */
-async function createUrl(domain_id, { pattern, ttl_secs, policy, extensions }) {
+async function createUrl(domain_id, { pattern, ttl_secs, policy, extensions, max_size_mb, auth }) {
   if (!VALID_POLICIES.includes(policy)) {
     const err = new Error(`policy must be one of: ${VALID_POLICIES.join(', ')}`);
     err.status = 400;
@@ -29,7 +31,7 @@ async function createUrl(domain_id, { pattern, ttl_secs, policy, extensions }) {
   }
 
   const url_id = uuidv4();
-  const data = { pattern, ttl_secs, policy, extensions };
+  const data = { pattern, ttl_secs, policy, extensions, max_size_mb, auth };
   await fs.setSubDoc(PARENT, domain_id, SUB, url_id, data);
 
   return { url_id, ...data };

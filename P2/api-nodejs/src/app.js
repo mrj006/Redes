@@ -16,6 +16,7 @@ const urlsRoutes = require('./routes/urls');
 const usersRoutes = require('./routes/users');
 const apikeysRoutes = require('./routes/apikeys');
 const cacheRoutes = require('./routes/cache');
+const geoRoutes = require('./routes/geo');
 
 const app = express();
 
@@ -27,6 +28,7 @@ app.use('/api/domains', urlsRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/apikeys', apikeysRoutes);
 app.use('/api/cache', cacheRoutes);
+app.use('/api/geo', geoRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
