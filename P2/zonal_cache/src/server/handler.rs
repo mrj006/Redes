@@ -43,22 +43,6 @@ pub async fn handle_request(
     let path = uri.path().to_string();
     log_info(format!("handle {} {}", domain_id, path));
 
-    match run_auth(&headers, &domain_id, &state).await {
-        AuthOutcome::Authenticated => {}
-        AuthOutcome::Unauthorized => {
-            log_info(format!("401 — auth rejected for {}", domain_id));
-            return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
-        }
-        AuthOutcome::Redirect => {
-            log_info(format!("302 — redirect to login from {}", domain_id));
-            return build_redirect_to_login(&state.ui_login_url);
-        }
-        AuthOutcome::ServerError(detail) => {
-            log_error(generic_box_error(format!("auth server error: {}", detail)));
-            return (StatusCode::SERVICE_UNAVAILABLE, "auth backend unavailable").into_response();
-        }
-    }
-
     let config = match state.cache.get_or_fetch(&domain_id).await {
         Ok(config) => config,
         Err(BackendError::DomainNotFound(domain)) => {
@@ -80,17 +64,38 @@ pub async fn handle_request(
     };
     log_info(format!("matched url rule '{}'", matched.id));
 
+    // Auth corre DESPUÉS del match porque los métodos permitidos vienen
+    // del campo `auth` de la url rule matcheada (per-URL enforcement).
+    match run_auth(&headers, &domain_id, &matched.auth, &state).await {
+        AuthOutcome::Authenticated => {}
+        AuthOutcome::Unauthorized => {
+            log_info(format!("401 — auth rejected for {} {}", domain_id, matched.id));
+            return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+        }
+        AuthOutcome::Redirect => {
+            log_info(format!("302 — redirect to login from {} {}", domain_id, matched.id));
+            return build_redirect_to_login(&state.ui_login_url);
+        }
+        AuthOutcome::ServerError(detail) => {
+            log_error(generic_box_error(format!("auth server error: {}", detail)));
+            return (StatusCode::SERVICE_UNAVAILABLE, "auth backend unavailable").into_response();
+        }
+    }
+
     let origin_url = build_origin_url(&matched.pattern, &path);
     let cache_key = derive_key(&domain_id, &origin_url);
     let ttl_secs = matched.ttl_secs as u64;
-    let max_size_mb = config.max_size_mb;
+    let max_size_mb = matched.max_size_mb;
     let policy_name = matched.policy.clone();
+    let url_id = matched.id.clone();
     let method_is_cacheable = method == Method::GET;
 
     if method_is_cacheable {
         let now = unix_now_secs();
-        if let LookupOutcome::Hit(meta, body) =
-            state.disk_cache.lookup(&domain_id, &cache_key, ttl_secs, now).await
+        if let LookupOutcome::Hit(meta, body) = state
+            .disk_cache
+            .lookup(&domain_id, &url_id, &cache_key, ttl_secs, now)
+            .await
         {
             log_info(format!(
                 "{} — served {} bytes from disk HIT",
@@ -127,7 +132,15 @@ pub async fn handle_request(
         };
         if let Err(error) = state
             .disk_cache
-            .store(&domain_id, &cache_key, body.clone(), meta, max_size_mb, &policy_name)
+            .store(
+                &domain_id,
+                &url_id,
+                &cache_key,
+                body.clone(),
+                meta,
+                max_size_mb,
+                &policy_name,
+            )
             .await
         {
             log_error(Box::new(error));

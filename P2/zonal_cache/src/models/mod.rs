@@ -79,59 +79,82 @@ mod tests {
     }
 
     #[test]
-    // Verifies that the full JSON shape deserializes into UrlConfig
     fn url_config_deserializes_full() {
         let json = r#"{
             "url_id": "apache-root",
-            "pattern": "apache.local/*",
+            "pattern": "http://apache-svc/*",
             "ttl_secs": 300,
             "policy": "LRU",
-            "extensions": ["html", "css", "js"]
+            "extensions": ["html", "css", "js"],
+            "max_size_mb": 30,
+            "auth": ["apikey", "user-pass"]
         }"#;
 
         let cfg: url_config::UrlConfig = serde_json::from_str(json).unwrap();
 
         assert_eq!(cfg.id, "apache-root");
-        assert_eq!(cfg.pattern, "apache.local/*");
+        assert_eq!(cfg.pattern, "http://apache-svc/*");
         assert_eq!(cfg.ttl_secs, 300);
         assert_eq!(cfg.policy, "LRU");
         assert_eq!(cfg.extensions, vec!["html", "css", "js"]);
+        assert_eq!(cfg.max_size_mb, 30);
+        assert_eq!(cfg.auth, vec!["apikey", "user-pass"]);
     }
 
     #[test]
-    // Verifies an empty extensions array maps to Vec::new() and not an error
     fn url_config_deserializes_with_empty_extensions() {
         let json = r#"{
             "url_id": "catch-all",
-            "pattern": "*",
+            "pattern": "http://svc/*",
             "ttl_secs": 60,
             "policy": "FIFO",
-            "extensions": []
+            "extensions": [],
+            "max_size_mb": 5,
+            "auth": ["apikey"]
         }"#;
 
         let cfg: url_config::UrlConfig = serde_json::from_str(json).unwrap();
 
         assert_eq!(cfg.id, "catch-all");
-        assert_eq!(cfg.pattern, "*");
+        assert_eq!(cfg.pattern, "http://svc/*");
         assert_eq!(cfg.ttl_secs, 60);
         assert_eq!(cfg.policy, "FIFO");
         assert!(cfg.extensions.is_empty());
+        assert_eq!(cfg.max_size_mb, 5);
+        assert_eq!(cfg.auth, vec!["apikey"]);
     }
 
     #[test]
-    // Verifies the full DomainConfig JSON shape from the Node API spec
+    fn url_config_uses_default_auth_when_missing() {
+        // Doc viejo sin campo `auth`: serde default cubre back-compat
+        // con ambos métodos permitidos.
+        let json = r#"{
+            "url_id": "legacy",
+            "pattern": "http://svc/*",
+            "ttl_secs": 60,
+            "policy": "FIFO",
+            "extensions": [],
+            "max_size_mb": 5
+        }"#;
+
+        let cfg: url_config::UrlConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.auth, vec!["apikey", "user-pass"]);
+    }
+
+    #[test]
     fn domain_config_deserializes_full() {
         let json = r#"{
             "domain_id": "apache-local",
             "name": "apache.local",
-            "max_size_mb": 30,
             "urls": [
                 {
                     "url_id": "apache-root",
-                    "pattern": "apache.local/*",
+                    "pattern": "http://apache-svc/*",
                     "ttl_secs": 300,
                     "policy": "LRU",
-                    "extensions": ["html", "css", "js"]
+                    "extensions": ["html", "css", "js"],
+                    "max_size_mb": 30,
+                    "auth": ["apikey", "user-pass"]
                 }
             ]
         }"#;
@@ -140,19 +163,16 @@ mod tests {
 
         assert_eq!(config.domain_id, "apache-local");
         assert_eq!(config.name, "apache.local");
-        assert_eq!(config.max_size_mb, 30);
         assert_eq!(config.urls.len(), 1);
         assert_eq!(config.urls[0].id, "apache-root");
-        assert_eq!(config.urls[0].pattern, "apache.local/*");
+        assert_eq!(config.urls[0].max_size_mb, 30);
     }
 
     #[test]
-    // Verifies DomainConfig with zero urls deserializes cleanly
     fn domain_config_deserializes_with_empty_urls() {
         let json = r#"{
             "domain_id": "empty-domain",
             "name": "empty.local",
-            "max_size_mb": 10,
             "urls": []
         }"#;
 

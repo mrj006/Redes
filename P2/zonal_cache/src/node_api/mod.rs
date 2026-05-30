@@ -25,14 +25,15 @@ mod tests {
         let body = r#"{
             "domain_id": "apache-local",
             "name": "apache.local",
-            "max_size_mb": 30,
             "urls": [
                 {
                     "url_id": "apache-root",
-                    "pattern": "apache.local/*",
+                    "pattern": "http://apache-svc/*",
                     "ttl_secs": 300,
                     "policy": "LRU",
-                    "extensions": ["html"]
+                    "extensions": ["html"],
+                    "max_size_mb": 30,
+                    "auth": ["apikey", "user-pass"]
                 }
             ]
         }"#;
@@ -51,8 +52,9 @@ mod tests {
 
         assert_eq!(config.domain_id, "apache-local");
         assert_eq!(config.name, "apache.local");
-        assert_eq!(config.max_size_mb, 30);
         assert_eq!(config.urls.len(), 1);
+        assert_eq!(config.urls[0].max_size_mb, 30);
+        assert_eq!(config.urls[0].auth, vec!["apikey", "user-pass"]);
         mock.assert_async().await;
     }
 

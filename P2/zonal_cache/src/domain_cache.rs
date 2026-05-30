@@ -139,15 +139,15 @@ mod tests {
         DomainConfigCache::new(client, ttl_secs)
     }
 
-    /// JSON body para los mocks. Una sola URL adentro.
+    /// JSON body para los mocks. Una sola URL adentro con `max_size_mb`
+    /// y `auth` por-URL como espera el schema nuevo del API.
     fn sample_config_json(domain_id: &str) -> String {
         format!(
             r#"{{
                 "domain_id": "{}",
                 "name": "{}.local",
-                "max_size_mb": 30,
                 "urls": [
-                    {{"url_id": "u1", "pattern": "{}.local/*", "ttl_secs": 60, "policy": "LRU", "extensions": ["html"]}}
+                    {{"url_id": "u1", "pattern": "http://{}-svc/*", "ttl_secs": 60, "policy": "LRU", "extensions": ["html"], "max_size_mb": 30, "auth": ["apikey","user-pass"]}}
                 ]
             }}"#,
             domain_id, domain_id, domain_id
