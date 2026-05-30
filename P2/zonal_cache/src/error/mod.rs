@@ -13,6 +13,10 @@ pub fn generic_error(message: String) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::Other, message)
 }
 
+pub fn generic_transform_error<E: std::error::Error>(error: E) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Other, error.to_string())
+}
+
 pub fn log_fatal(error: Box<dyn std::error::Error>) -> ! {
     let message = format!("F\t{}", error);
     write_stderr(message);

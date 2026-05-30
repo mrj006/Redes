@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tokio::fs;
 
 use crate::cache::keys::entry_path;
+use crate::error::generic_transform_error;
 
 /// Metadata sidecar de una entrada del cache. Sirve para decidir
 /// frescura (TTL), reconstruir el índice en boot scan, y relayar
@@ -58,7 +59,7 @@ pub async fn write(
     }
 
     let meta_json = serde_json::to_vec(meta)
-        .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))?;
+        .map_err(generic_transform_error)?;
 
     fs::write(&body_path, body).await?;
     fs::write(&meta_path, meta_json).await?;
@@ -82,7 +83,7 @@ pub async fn read(
     };
 
     let meta: EntryMeta = serde_json::from_slice(&meta_bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+        .map_err(generic_transform_error)?;
 
     let body_path = entry_path(root, domain_id, key, "body");
     let body = fs::read(&body_path).await?;

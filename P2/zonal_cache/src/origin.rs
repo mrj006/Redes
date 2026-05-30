@@ -6,9 +6,9 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use reqwest::Client;
 
-/// Respuesta cruda del servidor origen lista para relayar al cliente.
-/// Incluye el status sin interpretar, el `content-type` si vino, y los
-/// bytes del body.
+use crate::error::generic_transform_error;
+
+/// Respuesta cruda del servidor origen lista para reenviar al cliente.
 pub struct OriginResponse {
     pub status: StatusCode,
     pub content_type: Option<String>,
@@ -46,7 +46,7 @@ impl OriginClient {
             .get(origin_url)
             .send()
             .await
-            .map_err(to_io_error)?;
+            .map_err(generic_transform_error)?;
 
         let status = StatusCode::from_u16(response.status().as_u16())
             .unwrap_or(StatusCode::BAD_GATEWAY);
@@ -56,7 +56,7 @@ impl OriginClient {
             .and_then(|value| value.to_str().ok())
             .map(|value| value.to_string());
 
-        let bytes = response.bytes().await.map_err(to_io_error)?;
+        let bytes = response.bytes().await.map_err(generic_transform_error)?;
 
         Ok(OriginResponse {
             status,
@@ -70,10 +70,6 @@ impl Default for OriginClient {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn to_io_error(error: reqwest::Error) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::Other, error.to_string())
 }
 
 #[cfg(test)]
