@@ -1,16 +1,9 @@
 use std::fmt;
 
-/// Error tipado de las llamadas al Node API. Reemplaza el matching por
-/// substring del mensaje: el handler decide el status HTTP según la
-/// variante, no según el texto.
+//TODO: may not be required if we pull the data directly (without caching) from the source, if the domain is not in Firebase
 #[derive(Debug)]
 pub enum BackendError {
-    /// El dominio no existe en el backend (HTTP 404 del Node API).
     DomainNotFound(String),
-
-    /// El backend no respondió, devolvió un estado inesperado o 5xx,
-    /// falló la red, o el body no se pudo parsear. Todo lo que no sea
-    /// "dominio inexistente" cae acá.
     Unreachable(String),
 }
 

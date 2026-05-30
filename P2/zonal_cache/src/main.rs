@@ -1,23 +1,19 @@
-//! Binario `zonal_cache`: punto de entrada del proxy/cache HTTP/HTTPS
-//! del P2 de Redes.
-//!
-//! El binario sigue el estilo del P1 dns_interceptor: usa `#[tokio::main]`
-//! como runtime async, lee las variables de entorno necesarias para
-//! arrancar y, si todas son válidas, monta los servidores HTTP (Layer 5)
-//! y HTTPS (Layer 8) en paralelo. El cache de disco (Layer 7) se añade
-//! en una capa posterior.
+//TODO de-couple http client
+//separate node api client, will use client
+//separate domain cache (potentially not required)
+//appstate is potentially no required if "layers" are decoupled enough
 
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::cache::DiskCache;
 use crate::domain_cache::DomainConfigCache;
 use crate::env::env::{get_env, get_env_or_default};
-use crate::error::{generic_error, log_fatal, log_info};
+use crate::error::{generic_box_error, log_fatal, log_info};
 use crate::node_api::client::NodeApiClient;
 use crate::origin::OriginClient;
 use crate::server::state::AppState;
+use crate::utils::general::parse_env;
 
 mod auth;
 mod cache;
@@ -31,19 +27,8 @@ mod origin;
 mod pattern;
 mod policy;
 mod server;
+mod utils;
 
-/// Punto de entrada del binario.
-///
-/// Pasos:
-/// 1. Loggea que las variables de entorno se cargaron (el singleton de
-///    `env` se inicializa de forma lazy en la primera llamada a
-///    `get_env`).
-/// 2. Lee y valida todas las env vars requeridas. Si falta alguna o no
-///    parsea, loggea el error y sale con código 1.
-/// 3. Construye `NodeApiClient` + `DomainConfigCache` + `AppState`.
-/// 4. Arranca los servidores HTTP (`LISTEN_PORT_HTTP`) y HTTPS
-///    (`LISTEN_PORT_HTTPS`) en paralelo con `try_join!`. Bloquea hasta
-///    que uno falle o el proceso reciba una señal.
 #[tokio::main]
 async fn main() {
     // Instala el CryptoProvider de rustls (ring) a nivel de proceso antes
@@ -54,62 +39,29 @@ async fn main() {
         .install_default()
         .is_err()
     {
-        log_fatal(generic_error("Failed to install rustls crypto provider!".to_string()));
+        log_fatal(generic_box_error("Failed to install rustls crypto provider!".to_string()));
     }
 
     log_info("Environment variables loaded successfully.".to_string());
 
-    let zone_name = match get_env("ZONE_NAME") {
-        Ok(zone) => zone,
-        Err(error) => log_fatal(Box::new(error)),
-    };
+    let port_http = parse_env("LISTEN_PORT_HTTP").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let port_https = parse_env("LISTEN_PORT_HTTPS").unwrap_or_else(|e| log_fatal(Box::new(e)));
 
-    let port_http = parse_port("LISTEN_PORT_HTTP");
-    let port_https = parse_port("LISTEN_PORT_HTTPS");
-
-    let node_api_base_url = match get_env("NODE_API_BASE_URL") {
-        Ok(value) => value,
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    let node_api_key = match get_env("NODE_API_KEY") {
-        Ok(value) => value,
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    let config_ttl_secs = match get_env("CONFIG_TTL_SECS") {
-        Ok(value) => value.parse::<u64>().unwrap_or_else(|_| {
-            log_fatal(generic_error("Invalid CONFIG_TTL_SECS value!".to_string()));
-        }),
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    let cache_root_path = match get_env("CACHE_ROOT_PATH") {
-        Ok(value) => PathBuf::from(value),
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    let ui_login_url = match get_env("UI_LOGIN_URL") {
-        Ok(value) => value,
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    // Nombre del cookie de sesión es opcional con default. El cache solo
-    // LEE esta cookie del request; no la setea ni la borra (eso es del UI).
+    let zone_name = get_env("ZONE_NAME").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let node_api_base_url = get_env("NODE_API_BASE_URL").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let node_api_key = get_env("NODE_API_KEY").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let config_ttl_secs = parse_env("CONFIG_TTL_SECS").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let ui_login_url = get_env("UI_LOGIN_URL").unwrap_or_else(|e| log_fatal(Box::new(e)));
     let session_cookie_name = get_env_or_default("SESSION_COOKIE_NAME", "zonal_session");
+
+    let cache_root_path = get_env("CACHE_ROOT_PATH").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let cache_root_path = PathBuf::from(cache_root_path);
 
     // Rutas del certificado y la llave TLS para Layer 8 (HTTPS). Son
     // requeridas: el server arranca con HTTPS o no arranca. No hacemos
     // downgrade silencioso a HTTP-only si faltan.
-    let tls_cert_path = match get_env("TLS_CERT_PATH") {
-        Ok(value) => value,
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    let tls_key_path = match get_env("TLS_KEY_PATH") {
-        Ok(value) => value,
-        Err(error) => log_fatal(Box::new(error)),
-        };
+    let tls_cert_path = get_env("TLS_CERT_PATH").unwrap_or_else(|e| log_fatal(Box::new(e)));
+    let tls_key_path = get_env("TLS_KEY_PATH").unwrap_or_else(|e| log_fatal(Box::new(e)));
 
     //TODO: de-couple this
     let client = Arc::new(NodeApiClient::new(node_api_base_url, node_api_key));
@@ -137,16 +89,4 @@ async fn main() {
     if let Err(error) = tokio::try_join!(http_server, https_server) {
         log_fatal(Box::new(error));
     }
-}
-
-fn parse_port<T>(var_name: &str) -> T
-where T: FromStr {
-    let raw = match get_env(var_name) {
-        Ok(value) => value,
-        Err(error) => log_fatal(Box::new(error)),
-    };
-
-    raw.parse::<T>().unwrap_or_else(|_| {
-        log_fatal(generic_error(format!("Invalid {} value!", var_name)))
-    })
 }

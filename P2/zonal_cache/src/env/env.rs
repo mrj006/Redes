@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use crate::error::missingvar::MissingVarError;
 use crate::models::env::Env;
 
-/// Singleton global con la instancia de `Env` que carga el archivo `.env`.
+/// Singleton with `Env` object that loads the `.env` file.
 static ENV: LazyLock<Arc<Mutex<Env>>> = LazyLock::new(|| build());
 
 fn build() -> Arc<Mutex<Env>> {

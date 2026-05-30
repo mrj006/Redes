@@ -1,10 +1,3 @@
-//! Módulo `error`: define los tipos de error del crate y los helpers de
-//! logging que todos los demás módulos consumen.
-//!
-//! Los errores siguen el estilo del P1: un archivo por variante con
-//! implementación manual de `Display` y `Error`. El logging vive en este
-//! `mod.rs` porque su consumidor principal son los propios errores.
-
 use std::time::SystemTime;
 use chrono::{self, DateTime, Utc};
 
@@ -12,8 +5,12 @@ pub mod backend_error;
 pub mod invalid_policy;
 pub mod missingvar;
 
-pub fn generic_error(message: String) -> Box<dyn std::error::Error> {
-    Box::new(std::io::Error::new(std::io::ErrorKind::Other, message))
+pub fn generic_box_error(message: String) -> Box<dyn std::error::Error> {
+    Box::new(generic_error(message))
+}
+
+pub fn generic_error(message: String) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Other, message)
 }
 
 pub fn log_fatal(error: Box<dyn std::error::Error>) -> ! {

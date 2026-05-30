@@ -11,7 +11,7 @@ use crate::cache::disk::EntryMeta;
 use crate::cache::keys::derive_key;
 use crate::cache::LookupOutcome;
 use crate::error::backend_error::BackendError;
-use crate::error::{generic_error, log_error, log_info};
+use crate::error::{generic_box_error, log_error, log_info};
 use crate::pattern::matcher::{build_origin_url, find_best_match};
 use crate::server::state::AppState;
 
@@ -54,7 +54,7 @@ pub async fn handle_request(
             return build_redirect_to_login(&state.ui_login_url);
         }
         AuthOutcome::ServerError(detail) => {
-            log_error(generic_error(format!("auth server error: {}", detail)));
+            log_error(generic_box_error(format!("auth server error: {}", detail)));
             return (StatusCode::SERVICE_UNAVAILABLE, "auth backend unavailable").into_response();
         }
     }
