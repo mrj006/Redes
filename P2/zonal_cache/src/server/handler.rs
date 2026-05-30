@@ -85,12 +85,15 @@ pub async fn handle_request(
     let ttl_secs = matched.ttl_secs as u64;
     let max_size_mb = matched.max_size_mb;
     let policy_name = matched.policy.clone();
+    let url_id = matched.id.clone();
     let method_is_cacheable = method == Method::GET;
 
     if method_is_cacheable {
         let now = unix_now_secs();
-        if let LookupOutcome::Hit(meta, body) =
-            state.disk_cache.lookup(&domain_id, &cache_key, ttl_secs, now).await
+        if let LookupOutcome::Hit(meta, body) = state
+            .disk_cache
+            .lookup(&domain_id, &url_id, &cache_key, ttl_secs, now)
+            .await
         {
             log_info(format!(
                 "{} — served {} bytes from disk HIT",
@@ -127,7 +130,15 @@ pub async fn handle_request(
         };
         if let Err(error) = state
             .disk_cache
-            .store(&domain_id, &cache_key, body.clone(), meta, max_size_mb, &policy_name)
+            .store(
+                &domain_id,
+                &url_id,
+                &cache_key,
+                body.clone(),
+                meta,
+                max_size_mb,
+                &policy_name,
+            )
             .await
         {
             log_error(Box::new(error));
