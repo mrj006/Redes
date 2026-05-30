@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('GET /api/domains', () => {
   test('200 con lista de dominios', async () => {
     domainService.listDomains.mockResolvedValue([
-      { domain_id: 'apache-local', name: 'apache.local', max_size_mb: 30, verified: true },
+      { domain_id: 'apache-local', name: 'apache.local', verified: true },
     ]);
 
     const res = await request(app).get('/api/domains').set('Authorization', AUTH);
@@ -40,11 +40,10 @@ describe('GET /api/domains', () => {
 });
 
 describe('POST /api/domains', () => {
-  test('201 con datos válidos', async () => {
+  test('201 con datos válidos (solo name)', async () => {
     domainService.createDomain.mockResolvedValue({
       domain_id: 'apache-local',
       name: 'apache.local',
-      max_size_mb: 30,
       txt_record: 'proxycache-verify=abc',
       verified: false,
     });
@@ -52,17 +51,17 @@ describe('POST /api/domains', () => {
     const res = await request(app)
       .post('/api/domains')
       .set('Authorization', AUTH)
-      .send({ name: 'apache.local', max_size_mb: 30 });
+      .send({ name: 'apache.local' });
 
     expect(res.status).toBe(201);
     expect(res.body.txt_record).toBeDefined();
   });
 
-  test('400 si falta max_size_mb', async () => {
+  test('400 si falta name', async () => {
     const res = await request(app)
       .post('/api/domains')
       .set('Authorization', AUTH)
-      .send({ name: 'apache.local' });
+      .send({});
     expect(res.status).toBe(400);
   });
 });

@@ -1,6 +1,8 @@
 /**
  * Validadores express-validator para el modelo Domain.
- * Se importan en los routers para validar el body antes de llamar al servicio.
+ * El campo max_size_mb vive ahora por URL, no por dominio (ver models/url.js).
+ * Por eso solo queda la regla para createDomainRules: el dominio se crea con
+ * un nombre y la subcolección /urls maneja todo lo de cuota + auth por regla.
  */
 
 const { body } = require('express-validator');
@@ -10,13 +12,6 @@ const createDomainRules = [
     .isString().withMessage('name must be a string')
     .notEmpty().withMessage('name is required')
     .matches(/^[a-z0-9.-]+$/).withMessage('name must be a valid hostname'),
-  body('max_size_mb')
-    .isInt({ min: 1 }).withMessage('max_size_mb must be a positive integer'),
 ];
 
-const updateDomainRules = [
-  body('max_size_mb')
-    .isInt({ min: 1 }).withMessage('max_size_mb must be a positive integer'),
-];
-
-module.exports = { createDomainRules, updateDomainRules };
+module.exports = { createDomainRules };

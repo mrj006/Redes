@@ -10,28 +10,46 @@ const { createUrl, listUrls, getUrl, updateUrl, deleteUrl } = require('../../src
 beforeEach(() => jest.clearAllMocks());
 
 describe('createUrl', () => {
-  test('crea URL con policy válida y genera url_id', async () => {
+  test('crea URL con policy válida, persiste max_size_mb y auth, genera url_id', async () => {
     fs.setSubDoc.mockResolvedValue({});
 
     const result = await createUrl('apache-local', {
-      pattern: 'apache.local/*',
+      pattern: 'http://apache-svc/*',
       ttl_secs: 300,
       policy: 'LRU',
       extensions: ['html', 'css'],
+      max_size_mb: 30,
+      auth: ['apikey', 'user-pass'],
     });
 
     expect(result.url_id).toBeDefined();
-    expect(result.pattern).toBe('apache.local/*');
+    expect(result.pattern).toBe('http://apache-svc/*');
     expect(result.policy).toBe('LRU');
+    expect(result.max_size_mb).toBe(30);
+    expect(result.auth).toEqual(['apikey', 'user-pass']);
     expect(fs.setSubDoc).toHaveBeenCalledWith(
       'domains', 'apache-local', 'urls', result.url_id,
-      { pattern: 'apache.local/*', ttl_secs: 300, policy: 'LRU', extensions: ['html', 'css'] }
+      {
+        pattern: 'http://apache-svc/*',
+        ttl_secs: 300,
+        policy: 'LRU',
+        extensions: ['html', 'css'],
+        max_size_mb: 30,
+        auth: ['apikey', 'user-pass'],
+      }
     );
   });
 
   test('lanza error 400 si policy es inválida', async () => {
     await expect(
-      createUrl('apache-local', { pattern: '*', ttl_secs: 300, policy: 'INVALID', extensions: ['html'] })
+      createUrl('apache-local', {
+        pattern: 'http://svc/*',
+        ttl_secs: 300,
+        policy: 'INVALID',
+        extensions: ['html'],
+        max_size_mb: 10,
+        auth: ['apikey'],
+      })
     ).rejects.toMatchObject({ status: 400 });
   });
 });
@@ -39,11 +57,21 @@ describe('createUrl', () => {
 describe('listUrls', () => {
   test('devuelve array con url_id mapeado desde id', async () => {
     fs.listSubDocs.mockResolvedValue([
-      { id: 'uuid-1', pattern: 'apache.local/*', ttl_secs: 300, policy: 'LRU', extensions: ['html'] },
+      {
+        id: 'uuid-1',
+        pattern: 'http://apache-svc/*',
+        ttl_secs: 300,
+        policy: 'LRU',
+        extensions: ['html'],
+        max_size_mb: 30,
+        auth: ['apikey', 'user-pass'],
+      },
     ]);
 
     const result = await listUrls('apache-local');
     expect(result[0].url_id).toBe('uuid-1');
+    expect(result[0].max_size_mb).toBe(30);
+    expect(result[0].auth).toEqual(['apikey', 'user-pass']);
   });
 });
 

@@ -5,15 +5,18 @@
  * GET    /api/domains
  * POST   /api/domains
  * GET    /api/domains/:domain_id
- * PUT    /api/domains/:domain_id
  * DELETE /api/domains/:domain_id
  * POST   /api/domains/:domain_id/verify
+ *
+ * Nota: no hay PUT de domain porque la cuota max_size_mb vive por URL
+ * ahora. Si hace falta cambiar la cuota, se actualiza el url doc, no el
+ * domain doc.
  */
 
 const { Router } = require('express');
 const { validationResult } = require('express-validator');
 const jwtAuth = require('../middleware/jwtAuth');
-const { createDomainRules, updateDomainRules } = require('../models/domain');
+const { createDomainRules } = require('../models/domain');
 const domainService = require('../services/domainService');
 
 const router = Router();
@@ -23,7 +26,7 @@ router.use(jwtAuth);
 /**
  * Entrada:  JWT válido en Authorization header
  * Proceso:  Lista todos los dominios en Firestore
- * Salida:   200 [{ domain_id, name, max_size_mb, verified, txt_record }]
+ * Salida:   200 [{ domain_id, name, verified, txt_record }]
  */
 router.get('/', async (req, res, next) => {
   try {
@@ -35,17 +38,17 @@ router.get('/', async (req, res, next) => {
 });
 
 /**
- * Entrada:  body { name, max_size_mb }
+ * Entrada:  body { name }
  * Proceso:  Crea el dominio con txt_record generado y verified=false
- * Salida:   201 { domain_id, name, max_size_mb, txt_record, verified }
+ * Salida:   201 { domain_id, name, txt_record, verified }
  */
 router.post('/', createDomainRules, async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
   try {
-    const { name, max_size_mb } = req.body;
-    const domain = await domainService.createDomain(name, max_size_mb);
+    const { name } = req.body;
+    const domain = await domainService.createDomain(name);
     res.status(201).json(domain);
   } catch (err) {
     next(err);
@@ -55,30 +58,13 @@ router.post('/', createDomainRules, async (req, res, next) => {
 /**
  * Entrada:  params.domain_id
  * Proceso:  Obtiene el dominio de Firestore
- * Salida:   200 { domain_id, name, max_size_mb, txt_record, verified }  |  404
+ * Salida:   200 { domain_id, name, txt_record, verified }  |  404
  */
 router.get('/:domain_id', async (req, res, next) => {
   try {
     const domain = await domainService.getDomain(req.params.domain_id);
     if (!domain) return res.status(404).json({ error: 'Domain not found' });
     res.json(domain);
-  } catch (err) {
-    next(err);
-  }
-});
-
-/**
- * Entrada:  params.domain_id, body { max_size_mb }
- * Proceso:  Actualiza max_size_mb en Firestore
- * Salida:   200 { domain_id, max_size_mb }  |  400 si validación falla
- */
-router.put('/:domain_id', updateDomainRules, async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
-
-  try {
-    const result = await domainService.updateDomain(req.params.domain_id, req.body.max_size_mb);
-    res.json(result);
   } catch (err) {
     next(err);
   }
