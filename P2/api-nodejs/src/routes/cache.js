@@ -109,7 +109,7 @@ router.post(
  * Proceso:  Valida la API key, lee el dominio de Firestore, recupera todas sus URLs,
  *           devuelve la configuración completa en una sola respuesta para que el Zonal Cache
  *           pueda deserializarla como Vec<UrlConfig> sin múltiples llamadas
- * Salida:   200 { domain_id, name, max_size_mb, urls: [{ url_id, pattern, ttl_secs, policy, extensions }] }
+ * Salida:   200 { domain_id, name, urls: [{ url_id, pattern, ttl_secs, policy, extensions, max_size_mb, auth }] }
  *           401/403 si la key no es válida  |  404 si el dominio no existe
  */
 router.get('/domains/:domain_id/config', async (req, res, next) => {
@@ -133,7 +133,6 @@ router.get('/domains/:domain_id/config', async (req, res, next) => {
     res.json({
       domain_id,
       name: domain.name,
-      max_size_mb: domain.max_size_mb,
       urls,
     });
   } catch (err) {
