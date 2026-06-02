@@ -1,12 +1,13 @@
 // src/components/layout/Sidebar.jsx
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Globe, Users, Key, Shield } from 'lucide-react'
+import { LayoutDashboard, Globe, Users, Key, Shield, MapPin } from 'lucide-react'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/dominios', label: 'Dominios', icon: Globe },
   { to: '/usuarios', label: 'Usuarios', icon: Users },
   { to: '/api-keys', label: 'API Keys', icon: Key },
+  { to: '/geo', label: 'Zonas Geo', icon: MapPin },
 ]
 
 export default function Sidebar({ mobile, onClose }) {

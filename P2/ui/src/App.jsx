@@ -12,6 +12,7 @@ import DomainsPage from './pages/DomainsPage'
 import DomainDetailPage from './pages/DomainDetailPage'
 import UsersPage from './pages/UsersPage'
 import ApiKeysPage from './pages/ApiKeysPage'
+import GeoPage from './pages/GeoPage'
 
 export default function App() {
   return (
@@ -43,6 +44,7 @@ export default function App() {
               <Route path="/dominios/:domain_id" element={<DomainDetailPage />} />
               <Route path="/usuarios" element={<UsersPage />} />
               <Route path="/api-keys" element={<ApiKeysPage />} />
+              <Route path="/geo" element={<GeoPage />} />
             </Route>
           </Route>
 
