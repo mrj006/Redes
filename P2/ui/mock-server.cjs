@@ -35,12 +35,12 @@ let domains = [
 ]
 
 let users = [
-  { username: 'admin', email: 'admin@tec.ac.cr', domain_id: 'd1', role: 'admin' },
-  { username: 'user1', email: 'user1@tec.ac.cr', domain_id: 'd2', role: 'viewer' },
+  { username: 'admin', email: 'admin@tec.ac.cr', domain_ids: ['d1'], active: true, role: 'admin' },
+  { username: 'user1', email: 'user1@tec.ac.cr', domain_ids: ['d2'], active: false, role: 'viewer' },
 ]
 
 let apikeys = [
-  { id: 'k1', name: 'Key de prueba', domain_id: 'd1', created_at: new Date().toISOString() },
+  { key_id: 'k1', name: 'Key de prueba', domain_ids: ['d1'], active: true, value_preview: 'sk-mockkey1...', created_at: new Date().toISOString() },
 ]
 
 // urls por domain_id
@@ -151,7 +151,15 @@ app.delete('/api/domains/:domain_id/urls/:url_id', (req, res) => {
 app.get('/api/users', (req, res) => res.json(users))
 
 app.post('/api/users', (req, res) => {
-  const user = { username: req.body.username, email: req.body.email, domain_id: req.body.domain_id, role: req.body.role || 'viewer' }
+  if (users.find((u) => u.username === req.body.username)) {
+    return res.status(409).json({ error: 'Ya existe un usuario con ese nombre' })
+  }
+  const user = {
+    username: req.body.username,
+    password: req.body.password,
+    active: req.body.active ?? true,
+    domain_ids: req.body.domain_ids || [],
+  }
   users.push(user)
   res.status(201).json(user)
 })
@@ -173,15 +181,25 @@ app.get('/api/apikeys', (req, res) => res.json(apikeys))
 
 app.post('/api/apikeys', (req, res) => {
   const raw = `sk-${uid()}${uid()}`
+  const key_id = uid()
+  const value_preview = raw.slice(0, 12) + '...'
   const key = {
-    id: uid(),
+    key_id,
     name: req.body.name,
-    domain_id: req.body.domain_id,
+    domain_ids: req.body.domain_ids || [],
+    active: true,
     created_at: new Date().toISOString(),
-    // value solo se devuelve una vez, igual que el sistema real
     value: raw,
+    value_preview,
   }
-  apikeys.push({ id: key.id, name: key.name, domain_id: key.domain_id, created_at: key.created_at })
+  apikeys.push({
+    key_id: key.key_id,
+    name: key.name,
+    domain_ids: key.domain_ids,
+    active: key.active,
+    created_at: key.created_at,
+    value_preview: key.value_preview,
+  })
   res.status(201).json(key)
 })
 

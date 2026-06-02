@@ -33,11 +33,15 @@ export default function ApiKeyTable({ keys, loading, domains, onDelete }) {
     {
       key: 'value_preview',
       label: 'Vista previa',
-      render: (row) => (
-        <code className="text-xs font-mono" style={{ color: 'var(--info)' }}>
-          {row.value_preview}
-        </code>
-      ),
+      render: (row) => {
+        const raw = row.value_preview || row.value || ''
+        const preview = raw.length > 12 ? raw.slice(0, 12) + '...' : raw
+        return (
+          <code className="text-xs font-mono" style={{ color: 'var(--info)' }}>
+            {preview}
+          </code>
+        )
+      },
     },
     {
       key: 'domain_ids',
