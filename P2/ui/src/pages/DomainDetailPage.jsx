@@ -85,11 +85,6 @@ export default function DomainDetailPage() {
               ) : (
                 <span className="badge-warning">Pendiente de verificación</span>
               )}
-              {domain && (
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  · {domain.max_size_mb} MB máx.
-                </span>
-              )}
             </div>
           </div>
         </div>

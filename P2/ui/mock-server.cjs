@@ -17,51 +17,60 @@ const TOKEN =
   'MOCK_SIGNATURE'
 
 // ─── Datos en memoria ─────────────────────────────────────────────────────────
+// El campo max_size_mb vive por URL ahora, no por dominio (PDF: "Para cada URL,
+// se deberá definir tamaño de caché"). El dominio solo tiene nombre + estado
+// de verificación + el TXT record para la prueba de propiedad.
 let domains = [
   {
     domain_id: 'd1',
     name: 'ejemplo.com',
-    max_size_mb: 100,
     verified: true,
     txt_record: 'proxy-verify=abc123',
   },
   {
     domain_id: 'd2',
     name: 'prueba.tec.ac.cr',
-    max_size_mb: 50,
     verified: false,
     txt_record: 'proxy-verify=xyz789',
   },
 ]
 
 let users = [
-  { username: 'admin', email: 'admin@tec.ac.cr', domain_ids: ['d1'], active: true, role: 'admin' },
-  { username: 'user1', email: 'user1@tec.ac.cr', domain_ids: ['d2'], active: false, role: 'viewer' },
+  { username: 'admin', domain_ids: ['d1'], active: true },
+  { username: 'user1', domain_ids: ['d2'], active: false },
 ]
 
 let apikeys = [
-  { key_id: 'k1', name: 'Key de prueba', domain_ids: ['d1'], active: true, value_preview: 'sk-mockkey1...', created_at: new Date().toISOString() },
+  {
+    key_id: 'k1',
+    domain_ids: ['d1'],
+    active: true,
+    value_preview: 'sk-mockkey1...',
+    created_at: new Date().toISOString(),
+  },
 ]
 
-// urls por domain_id
+// urls por domain_id. Schema canónico:
+//   { url_id, pattern, ttl_secs, max_size_mb, extensions[], policy, auth[] }
+// policy: "LRU" | "LFU" | "FIFO" | "MRU" | "Random"
+// auth:   subset de ["apikey", "user-pass"]
 let urls = {
   d1: [
     {
       url_id: 'u1',
-      domain_id: 'd1',
       pattern: '/api/*',
-      ttl: 300,
-      cache_size_mb: 10,
-      file_types: ['json'],
-      replacement: 'LRU',
-      auth_type: 'api_key',
+      ttl_secs: 300,
+      max_size_mb: 10,
+      extensions: ['json'],
+      policy: 'LRU',
+      auth: ['apikey'],
     },
   ],
   d2: [],
 }
 
 let geoZones = [
-  { id: 'CR', country_code: 'CR', country_name: 'Costa Rica',  cache_url: 'http://zonal-cache-1:8080', algorithm: 'LRU' },
+  { id: 'CR', country_code: 'CR', country_name: 'Costa Rica',   cache_url: 'http://zonal-cache-1:8080', algorithm: 'LRU' },
   { id: 'US', country_code: 'US', country_name: 'United States', cache_url: 'http://zonal-cache-2:8080', algorithm: 'LFU' },
 ]
 
@@ -89,7 +98,6 @@ app.post('/api/domains', (req, res) => {
   const domain = {
     domain_id: id,
     name: req.body.name,
-    max_size_mb: req.body.max_size_mb || 100,
     verified: false,
     txt_record: `proxy-verify=${uid()}`,
   }
@@ -100,7 +108,9 @@ app.post('/api/domains', (req, res) => {
 app.put('/api/domains/:id', (req, res) => {
   const idx = domains.findIndex((x) => x.domain_id === req.params.id)
   if (idx === -1) return res.status(404).json({ error: 'Domain not found' })
-  domains[idx] = { ...domains[idx], ...req.body }
+  // No permitimos cambiar domain_id / txt_record. Solo name y verified si llegan.
+  const { domain_id, txt_record, ...rest } = req.body
+  domains[idx] = { ...domains[idx], ...rest }
   res.json(domains[idx])
 })
 
@@ -125,7 +135,8 @@ app.get('/api/domains/:domain_id/urls', (req, res) => {
 app.post('/api/domains/:domain_id/urls', (req, res) => {
   const { domain_id } = req.params
   if (!urls[domain_id]) urls[domain_id] = []
-  const url = { url_id: uid(), domain_id, ...req.body }
+  // Espera: { pattern, ttl_secs, max_size_mb, extensions, policy, auth }
+  const url = { url_id: uid(), ...req.body }
   urls[domain_id].push(url)
   res.status(201).json(url)
 })
@@ -156,7 +167,6 @@ app.post('/api/users', (req, res) => {
   }
   const user = {
     username: req.body.username,
-    password: req.body.password,
     active: req.body.active ?? true,
     domain_ids: req.body.domain_ids || [],
   }
@@ -183,28 +193,33 @@ app.post('/api/apikeys', (req, res) => {
   const raw = `sk-${uid()}${uid()}`
   const key_id = uid()
   const value_preview = raw.slice(0, 12) + '...'
-  const key = {
+  const created_at = new Date().toISOString()
+
+  // Devuelve el valor completo solo en la respuesta de creación (la UI lo muestra
+  // una sola vez al usuario en el modal de revelación).
+  const created = {
     key_id,
-    name: req.body.name,
     domain_ids: req.body.domain_ids || [],
     active: true,
-    created_at: new Date().toISOString(),
+    created_at,
     value: raw,
     value_preview,
   }
+  // En la lista persistente NO guardamos el value crudo, solo el preview.
   apikeys.push({
-    key_id: key.key_id,
-    name: key.name,
-    domain_ids: key.domain_ids,
-    active: key.active,
-    created_at: key.created_at,
-    value_preview: key.value_preview,
+    key_id,
+    domain_ids: created.domain_ids,
+    active: true,
+    created_at,
+    value_preview,
   })
-  res.status(201).json(key)
+  res.status(201).json(created)
 })
 
-app.delete('/api/apikeys/:id', (req, res) => {
-  apikeys = apikeys.filter((k) => k.id !== req.params.id)
+app.delete('/api/apikeys/:key_id', (req, res) => {
+  // Filtra por key_id (el campo del documento). El handler anterior
+  // filtraba por k.id, que no existe, así que el delete era un no-op.
+  apikeys = apikeys.filter((k) => k.key_id !== req.params.key_id)
   res.json({ success: true })
 })
 
@@ -231,20 +246,27 @@ app.post('/api/geo/zones', (req, res) => {
 })
 
 app.put('/api/geo/zones/:id', (req, res) => {
-  const idx = geoZones.findIndex((z) => z.id === req.params.id)
+  const idx = geoZones.findIndex((z) => z.id === req.params.id.toUpperCase())
   if (idx === -1) return res.status(404).json({ error: 'Zona no encontrada' })
-  geoZones[idx] = { ...geoZones[idx], ...req.body, id: geoZones[idx].id, country_code: geoZones[idx].country_code }
+  // id y country_code son inmutables (el doc se llama por país).
+  geoZones[idx] = {
+    ...geoZones[idx],
+    ...req.body,
+    id: geoZones[idx].id,
+    country_code: geoZones[idx].country_code,
+  }
   res.json(geoZones[idx])
 })
 
 app.delete('/api/geo/zones/:id', (req, res) => {
-  const exists = geoZones.find((z) => z.id === req.params.id)
+  const id = req.params.id.toUpperCase()
+  const exists = geoZones.find((z) => z.id === id)
   if (!exists) return res.status(404).json({ error: 'Zona no encontrada' })
-  geoZones = geoZones.filter((z) => z.id !== req.params.id)
+  geoZones = geoZones.filter((z) => z.id !== id)
   res.json({ success: true })
 })
 
-// Lookup IP (el que ya existe en el backend real)
+// Lookup IP (mismo contrato que el backend real)
 app.get('/api/geo/:ip', (req, res) => {
   res.json({ ip: req.params.ip, country: 'Costa Rica', code: 'CR' })
 })
@@ -256,6 +278,8 @@ app.listen(3000, () => {
   console.log('')
   console.log('  Endpoints disponibles:')
   console.log('  POST   /api/auth/login')
+  console.log('  POST   /api/auth/register')
+  console.log('  POST   /api/auth/logout')
   console.log('  GET    /api/domains')
   console.log('  GET    /api/domains/:id')
   console.log('  POST   /api/domains')
@@ -272,7 +296,7 @@ app.listen(3000, () => {
   console.log('  DELETE /api/users/:username')
   console.log('  GET    /api/apikeys')
   console.log('  POST   /api/apikeys')
-  console.log('  DELETE /api/apikeys/:id')
+  console.log('  DELETE /api/apikeys/:key_id')
   console.log('  GET    /api/geo/zones')
   console.log('  POST   /api/geo/zones')
   console.log('  PUT    /api/geo/zones/:id')

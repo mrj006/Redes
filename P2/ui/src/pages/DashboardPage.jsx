@@ -93,8 +93,8 @@ export default function DashboardPage() {
                     <div className="text-sm font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                       {d.name}
                     </div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {d.max_size_mb} MB máx.
+                    <div className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+                      {d.domain_id}
                     </div>
                   </div>
                 </div>

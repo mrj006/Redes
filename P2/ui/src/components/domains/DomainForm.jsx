@@ -6,15 +6,14 @@ import Modal from '../ui/Modal'
 import Input from '../ui/Input'
 import Button from '../ui/Button'
 
+// El tamaño máximo de caché es per-URL ahora (PDF: "Para cada URL, se deberá
+// definir tamaño de caché"), no per-dominio. Por eso este form solo captura
+// el nombre del dominio.
 const schema = z.object({
   name: z.string().min(3, 'El nombre debe tener al menos 3 caracteres').regex(
     /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
     'Ingresa un dominio válido (ej: ejemplo.com)'
   ),
-  max_size_mb: z
-    .number({ invalid_type_error: 'Debe ser un número' })
-    .min(1, 'El tamaño mínimo es 1 MB')
-    .max(10240, 'El tamaño máximo es 10240 MB'),
 })
 
 export default function DomainForm({ open, onClose, onSubmit, loading }) {
@@ -44,13 +43,10 @@ export default function DomainForm({ open, onClose, onSubmit, loading }) {
           error={errors.name?.message}
           {...register('name')}
         />
-        <Input
-          label="Tamaño máximo de caché (MB)"
-          type="number"
-          placeholder="512"
-          error={errors.max_size_mb?.message}
-          {...register('max_size_mb', { valueAsNumber: true })}
-        />
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          El tamaño de caché y el mecanismo de autenticación se configuran
+          luego al crear cada regla de URL del dominio.
+        </p>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={handleClose} disabled={loading}>
             Cancelar

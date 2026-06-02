@@ -87,15 +87,6 @@ export default function DomainsPage() {
       ),
     },
     {
-      key: 'max_size_mb',
-      label: 'Tamaño máx.',
-      render: (row) => (
-        <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-          {row.max_size_mb} MB
-        </span>
-      ),
-    },
-    {
       key: 'verified',
       label: 'Estado',
       render: (row) =>

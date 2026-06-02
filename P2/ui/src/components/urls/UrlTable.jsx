@@ -5,11 +5,25 @@ import Table from '../ui/Table'
 import ConfirmDialog from '../ui/ConfirmDialog'
 
 const POLICY_BADGE = {
-  lru: 'badge-info',
-  lfu: 'badge-purple',
-  fifo: 'badge-orange',
-  mru: 'badge-warning',
-  random: 'badge-gray',
+  LRU: 'badge-info',
+  LFU: 'badge-purple',
+  FIFO: 'badge-orange',
+  MRU: 'badge-warning',
+  Random: 'badge-gray',
+}
+
+// El API espera policy en mayúsculas (LRU/LFU/FIFO/MRU) o Random (Title-case)
+// pero docs viejos pueden traer minúsculas. Normalizamos para el badge.
+function normalizePolicy(value) {
+  if (!value) return ''
+  const upper = String(value).toUpperCase()
+  if (upper === 'RANDOM') return 'Random'
+  return upper
+}
+
+const AUTH_LABEL = {
+  apikey: 'API Key',
+  'user-pass': 'Usuario/Contraseña',
 }
 
 export default function UrlTable({ urls, loading, onEdit, onDelete }) {
@@ -44,13 +58,25 @@ export default function UrlTable({ urls, loading, onEdit, onDelete }) {
       ),
     },
     {
-      key: 'policy',
-      label: 'Política',
+      key: 'max_size_mb',
+      label: 'Tamaño',
       render: (row) => (
-        <span className={POLICY_BADGE[row.policy] || 'badge-gray'}>
-          {row.policy?.toUpperCase()}
+        <span className="font-mono text-xs">
+          {row.max_size_mb != null ? `${row.max_size_mb} MB` : '—'}
         </span>
       ),
+    },
+    {
+      key: 'policy',
+      label: 'Política',
+      render: (row) => {
+        const canonical = normalizePolicy(row.policy)
+        return (
+          <span className={POLICY_BADGE[canonical] || 'badge-gray'}>
+            {canonical || '—'}
+          </span>
+        )
+      },
     },
     {
       key: 'extensions',
@@ -72,6 +98,33 @@ export default function UrlTable({ urls, loading, onEdit, onDelete }) {
           ))}
         </div>
       ),
+    },
+    {
+      key: 'auth',
+      label: 'Auth',
+      render: (row) => {
+        const methods = row.auth || []
+        if (methods.length === 0) {
+          return <span className="badge-gray">Pública</span>
+        }
+        return (
+          <div className="flex flex-wrap gap-1">
+            {methods.map((m) => (
+              <span
+                key={m}
+                className="px-1.5 py-0.5 rounded text-xs"
+                style={{
+                  background: 'var(--bg-subtle)',
+                  color: 'var(--text-secondary)',
+                  border: '1px solid var(--border-default)',
+                }}
+              >
+                {AUTH_LABEL[m] || m}
+              </span>
+            ))}
+          </div>
+        )
+      },
     },
     {
       key: 'actions',
