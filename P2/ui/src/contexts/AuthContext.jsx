@@ -24,11 +24,14 @@ function isTokenValid(token) {
   return true
 }
 
-const initialState = {
-  token: localStorage.getItem('proxy_cache_token') || null,
-  user: null,
-  isAuthenticated: false,
-}
+const storedToken = localStorage.getItem('proxy_cache_token') || null
+const initialState = isTokenValid(storedToken)
+  ? {
+      token: storedToken,
+      user: { username: parseJwt(storedToken)?.username || 'Admin' },
+      isAuthenticated: true,
+    }
+  : { token: null, user: null, isAuthenticated: false }
 
 function reducer(state, action) {
   switch (action.type) {
@@ -56,11 +59,6 @@ export function AuthProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState)
   const navigate = useNavigate()
 
-  // Initialize from localStorage
-  useEffect(() => {
-    const token = localStorage.getItem('proxy_cache_token')
-    dispatch({ type: 'INIT', token })
-  }, [])
 
   const login = useCallback(async (username, password) => {
     const data = await authService.login(username, password)
