@@ -1,6 +1,0 @@
-dependencies:
-- name: zonal-cache
-  repository: ""
-  version: 0.1.0
-digest: sha256:0ebf5271846a095abfd126d21344704e54a07a1bc84a90b0dce65ed892151fee
-generated: "2026-06-02T20:14:32.612017087-06:00"
