@@ -11,3 +11,5 @@ dependencies:
     version: 0.1.0
   - name: simple-api
     version: 0.1.0
+  - name: zonal-cache
+    version: 0.1.0

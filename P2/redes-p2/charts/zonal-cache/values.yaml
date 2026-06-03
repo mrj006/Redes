@@ -1,0 +1,23 @@
+# Defaults del subchart zonal-cache. El umbrella redes-p2/values.yaml
+# los sobrescribe via zonal-cache.* (mismo patron que apache-httpd,
+# dns-interceptor y simple-api).
+
+nameOverride: ""
+
+replicaCount: 1
+
+image:
+  repository: mrj006/redes-p2-zonal-cache
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+# Service expone 2 puertos: http (8080) para trafico claro, https (8443)
+# para trafico con SSL termination. Mismo type que el resto de subcharts.
+service:
+  type: LoadBalancer
+  httpPort: 8080
+  httpsPort: 8443
+
+# El umbrella inyecta las env vars reales aca; los defaults vacios
+# garantizan que el template no falle si alguien usa el subchart solo.
+env: {}
