@@ -1,0 +1,20 @@
+apiVersion: v2
+name: redes-p2
+description: Helm chart paraguas del Proyecto 2 (proxy/cache de aplicacion con geolocalizacion)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+dependencies:
+  - name: zonal-cache
+    version: 0.1.0
+    alias: cache
+  # Futuras dependencias (placeholders para los componentes del equipo):
+  # - name: java-api
+  #   version: 0.1.0
+  #   alias: api
+  # - name: apache-server
+  #   version: 0.1.0
+  #   alias: apache
+  # - name: dns-interceptor
+  #   version: 0.1.0
+  #   alias: interceptor

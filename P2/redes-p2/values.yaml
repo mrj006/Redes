@@ -1,0 +1,31 @@
+# Values del paraguas redes-p2. Sobreescriben los defaults del subchart
+# zonal-cache (alias: cache). Mismo patron que P1 redes-p1/values.yaml.
+
+cache:
+  nameOverride: "zonal-cache"
+
+  service:
+    type: LoadBalancer
+    httpPort: 8080
+    httpsPort: 8443
+
+  # Todas las env vars del Zonal Cache se inyectan como string. El loop del
+  # deployment template las cita con quote para que ints/booleans se pasen
+  # como strings (lo que Rust env::var espera).
+  #
+  # SEGURIDAD: NODE_API_KEY es sensible (autoriza al cache contra el Node
+  # API). En P1 el SA JSON de Firebase tambien vivia inline en values.yaml,
+  # asi que mantenemos el patron por coherencia. Para produccion real
+  # deberia migrarse a un Secret de K8s.
+  env:
+    NODE_API_BASE_URL: "https://p2-api-nodejs.vercel.app"
+    NODE_API_KEY: "sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849"
+    CONFIG_TTL_SECS: "60"
+    CACHE_ROOT_PATH: "/var/cache/zonal"
+    ZONE_NAME: "CR"
+    LISTEN_PORT_HTTP: "8080"
+    LISTEN_PORT_HTTPS: "8443"
+    TLS_CERT_PATH: "/etc/zonal/tls.crt"
+    TLS_KEY_PATH: "/etc/zonal/tls.key"
+    UI_LOGIN_URL: "https://p2-ui.vercel.app/login"
+    SESSION_COOKIE_NAME: "zonal_session"

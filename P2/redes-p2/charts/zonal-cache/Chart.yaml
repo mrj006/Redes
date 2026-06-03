@@ -1,0 +1,5 @@
+apiVersion: v2
+name: zonal-cache
+description: Helm chart para el Zonal Cache (proxy/cache HTTP/HTTPS con SSL termination)
+version: 0.1.0
+appVersion: "0.1.0"

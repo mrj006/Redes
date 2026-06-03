@@ -1,0 +1,22 @@
+# Patterns to ignore when building packages.
+# Mismo contenido que el .helmignore del P1 (helm create default).
+.DS_Store
+# Common VCS dirs
+.git/
+.gitignore
+.bzr/
+.bzrignore
+.hg/
+.hgignore
+.svn/
+# Common backup files
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+# Various IDEs
+.project
+.idea/
+*.tmproj
+.vscode/
