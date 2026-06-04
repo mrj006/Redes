@@ -1,0 +1,29 @@
+# Helm annotations to control dependencies order
+annotations: {}
+
+replicaCount: 1
+
+image:
+  repository: httpd:alpine
+  pullPolicy: IfNotPresent
+  tag: ""
+
+nameOverride: ""
+
+service:
+  protocol: TCP
+  port: 8081
+  targetPort: 80
+  type: LoadBalancer
+  
+livenessProbe:
+  tcpSocket:
+    port: 80
+  initialDelaySeconds: 5
+  periodSeconds: 10
+readinessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 8
+  periodSeconds: 5

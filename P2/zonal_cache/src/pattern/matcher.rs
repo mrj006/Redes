@@ -1,55 +1,78 @@
 use crate::models::url_config::UrlConfig;
 
-/// Devuelve el `UrlConfig` cuyo patrón hace match con la URL y tiene
-/// el mayor conteo de caracteres literales.
+/// Separa un `pattern` (URL completa del origen) en su base
+/// (`esquema://host[:puerto]`) y su componente de path con wildcard.
 ///
-/// Recorre el slice `configs` una sola vez, evalúa cada patrón con
-/// `pattern_score`, y conserva el de mayor score. En caso de empate, gana
-/// el primero encontrado.
+/// `"https://en.wikipedia.org/wiki/*"` → `("https://en.wikipedia.org", "/wiki/*")`.
+/// Si la URL no trae path, el path es `"/"`. Si no trae esquema, la base
+/// queda vacía y todo se trata como path.
+pub fn split_origin_and_path(pattern: &str) -> (&str, &str) {
+    let after_scheme = match pattern.find("://") {
+        Some(index) => index + 3,
+        None => return ("", pattern),
+    };
+
+    match pattern[after_scheme..].find('/') {
+        Some(slash) => {
+            let path_start = after_scheme + slash;
+            (&pattern[..path_start], &pattern[path_start..])
+        }
+        None => (pattern, "/"),
+    }
+}
+
+/// Elige la regla cuyo path matchea el path entrante y tiene el mayor
+/// conteo de caracteres literales (el patrón más específico). Empate →
+/// la primera del slice.
 ///
-/// Si ningún patrón matchea, devuelve `None`. El caller decide qué hacer
-/// en ese caso (típicamente 404 o pass-through).
+/// El `pattern` de cada regla es la URL completa del origen; para el
+/// match solo importa su componente de path, que se compara contra
+/// `request_path`. Si ninguna matchea, `None` (el caller decide 404).
 pub fn find_best_match<'a>(
-    url: &str,
+    request_path: &str,
     configs: &'a [UrlConfig],
 ) -> Option<&'a UrlConfig> {
     let mut best: Option<(&UrlConfig, usize)> = None;
 
-    for cfg in configs {
-        if let Some(score) = pattern_score(url, &cfg.pattern) {
+    for config in configs {
+        let (_, path_pattern) = split_origin_and_path(&config.pattern);
+        if let Some(score) = path_score(request_path, path_pattern) {
             match best {
-                None => best = Some((cfg, score)),
-                Some((_, current)) if score > current => best = Some((cfg, score)),
+                None => best = Some((config, score)),
+                Some((_, current)) if score > current => best = Some((config, score)),
                 _ => {}
             }
         }
     }
 
-    best.map(|(cfg, _)| cfg)
+    best.map(|(config, _)| config)
 }
 
-/// Calcula el "score" (conteo de caracteres literales) de un patrón
-/// contra una URL. Devuelve `Some(score)` si hay match, `None` si no.
+/// Arma la URL del origen: base (`esquema://host`) del `pattern`
+/// matcheado + el path entrante tal cual.
 ///
-/// El patrón puede tener `*` solo al inicio, solo al final, en ambos
-/// extremos, o no tenerlo:
-/// - sin `*`: match exacto (`url == literal`)
-/// - `foo*`: prefijo (`url.starts_with(literal)`)
-/// - `*foo`: sufijo (`url.ends_with(literal)`)
-/// - `*foo*`: substring (`url.contains(literal)`)
-///
-/// El score usa `.chars().count()` (conteo de caracteres Unicode) en vez
-/// de `.len()` (bytes) por si alguna URL tiene multibyte.
-fn pattern_score(url: &str, pattern: &str) -> Option<usize> {
-    let starts_wild = pattern.starts_with('*');
-    let ends_wild = pattern.ends_with('*');
-    let literal = pattern.trim_start_matches('*').trim_end_matches('*');
+/// El cache es proxy transparente: pide al origen el MISMO path que pidió
+/// el cliente; solo cambia el host público por el host del origen.
+/// `("https://en.wikipedia.org/wiki/*", "/wiki/Rust")` →
+/// `"https://en.wikipedia.org/wiki/Rust"`.
+pub fn build_origin_url(pattern: &str, request_path: &str) -> String {
+    let (origin_base, _) = split_origin_and_path(pattern);
+    format!("{}{}", origin_base, request_path)
+}
+
+/// Calcula el score (conteo de literales) del path-pattern contra el path
+/// entrante. `Some(score)` si matchea, `None` si no. El `*` puede ir solo
+/// al inicio, solo al final, en ambos extremos, o no estar.
+fn path_score(path: &str, path_pattern: &str) -> Option<usize> {
+    let starts_wild = path_pattern.starts_with('*');
+    let ends_wild = path_pattern.ends_with('*');
+    let literal = path_pattern.trim_start_matches('*').trim_end_matches('*');
 
     let matched = match (starts_wild, ends_wild) {
-        (false, false) => url == literal,
-        (false, true) => url.starts_with(literal),
-        (true, false) => url.ends_with(literal),
-        (true, true) => url.contains(literal),
+        (false, false) => path == literal,
+        (false, true) => path.starts_with(literal),
+        (true, false) => path.ends_with(literal),
+        (true, true) => path.contains(literal),
     };
 
     if matched {

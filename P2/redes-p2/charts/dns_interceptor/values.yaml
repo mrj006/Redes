@@ -1,0 +1,25 @@
+nameOverride: ""
+
+replicaCount: 1
+
+image:
+  repository: mrj006/redes-p2-dns-interceptor
+  tag: "1.0.0"
+  pullPolicy: Always
+
+env:
+  DNS_API: "http://backend:8080"
+  DNS_EXISTS_ENDPOINT: "/api/exists"
+  IP_COUNTRY_ENDPOINT: "/api/ip2country"
+  PORT: "8053"
+  REMOTE_DNS_SERVER: "8.8.8.8:53"
+  TTL: "300"
+
+service:
+  name: dns
+  type: LoadBalancer
+  port: 8053
+  protocol: UDP
+
+container:
+  port: 8053

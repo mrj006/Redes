@@ -1,0 +1,15 @@
+apiVersion: v2
+name: redes-p2
+description: Redes P2 Helm Chart
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+dependencies:
+  - name: apache-httpd
+    version: 0.1.0
+  - name: dns-interceptor
+    version: 0.1.0
+  - name: simple-api
+    version: 0.1.0
+  - name: zonal-cache
+    version: 0.1.0

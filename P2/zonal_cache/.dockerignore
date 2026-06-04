@@ -1,0 +1,20 @@
+# Build artifacts (Stage 1 lo regenera adentro)
+target/
+
+# Cache local de pruebas (no debe ir a la imagen)
+cache-data/
+
+# Vars locales (la imagen lee env vars en runtime, inyectados via ConfigMap)
+.env
+.env.local
+.env.*
+
+# Git + IDE
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Docs internos
+README.md
+*.md
