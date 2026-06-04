@@ -91,21 +91,70 @@ en disco con algoritmos clásicos de reemplazo.
 
 **Flujo de una petición típica:**
 
-1. Cliente hace `nslookup ejemplo.com` → DNS Interceptor recibe paquete UDP/53.
-2. Interceptor consulta Node.js API: `GET /api/geo/<ip-cliente>` → obtiene país.
-3. Interceptor consulta `GET /api/geo/zones` → obtiene IP del Zonal Cache asignado al país.
-4. Interceptor responde al cliente con la IP del cache zonal.
-5. Cliente hace `GET http://ejemplo.com/index.html` al cache.
-6. Cache valida autenticación (header `x-api-key` o cookie de sesión).
-7. Cache resuelve configuración del dominio (Node.js API → Firestore) — cacheada en memoria con TTL.
-8. Cache busca patrón de URL más específico → obtiene `ttl_secs`, `policy`, `max_size_mb`, `auth`, `extensions`.
-9. Si está en disco y no expirado → HIT, sirve.
-10. Si MISS → fetch al origen (Apache, Java API, sitio externo), almacena, sirve.
-11. Si excede `max_size_mb` del bucket, aplica política de reemplazo (LRU/LFU/FIFO/MRU/Random).
+1. Cliente hace `nslookup ejemplo.com` → DNS Interceptor recibe el paquete UDP.
+2. Interceptor parsea el mensaje DNS (`trust-dns-proto`). Solo procesa consultas
+   estándar tipo `A`/`AAAA` (`QR=0`, `OPCODE=0`); cualquier otra se reenvía al
+   DNS externo configurado en `REMOTE_DNS_SERVER` (ej. `8.8.8.8:53`).
+3. Interceptor consulta `GET {DNS_API}/api/exists?name=ejemplo.com` → mapa
+   `{ código_país: ip_cache }` de los caches que sirven ese dominio por país.
+4. Interceptor consulta `GET {DNS_API}/api/ip2country?ip=<ip-cliente>` → código
+   de país del cliente.
+5. Interceptor elige el cache: si hay match exacto de país lo usa; si no, escoge
+   el país geográficamente más cercano por distancia haversine (lat/long de cada
+   país vía `keshvar`); si la IP del cliente no se geolocaliza, elige uno al azar.
+6. Interceptor responde con un record `A`/`AAAA` apuntando a la IP del cache
+   elegido (TTL = variable `TTL`).
+7. Cliente hace `GET http://ejemplo.com/index.html` al cache.
+8. Cache valida autenticación (header `x-api-key` o cookie de sesión).
+9. Cache resuelve configuración del dominio (Node.js API → Firestore) — cacheada en memoria con TTL.
+10. Cache busca patrón de URL más específico → obtiene `ttl_secs`, `policy`, `max_size_mb`, `auth`, `extensions`.
+11. Si está en disco y no expirado → HIT, sirve.
+12. Si MISS → fetch al origen (Apache, Java API, sitio externo), almacena, sirve.
+13. Si excede `max_size_mb` del bucket, aplica política de reemplazo (LRU/LFU/FIFO/MRU/Random).
 
-![Arquitectura del sistema](imgs/arquitectura.png)
+> **Nota de integración:** el DNS Interceptor consume `/api/exists` e
+> `/api/ip2country` del Node.js API. El Node.js API de este repositorio expone
+> `/api/geo/:ip` (lookup IP → país) y `/api/geo/zones` (zonas país → cache). Los
+> nombres de endpoint deben alinearse antes del despliegue end-to-end: o el
+> Interceptor apunta a `/api/geo/...` vía sus variables `DNS_EXISTS_ENDPOINT` /
+> `IP_COUNTRY_ENDPOINT`, o el Node.js API agrega alias `/api/exists` y
+> `/api/ip2country`. Ambos endpoints son configurables por variable de entorno
+> en el Interceptor, así que la conciliación no requiere recompilar.
 
-> **TODO:** generar diagrama `imgs/arquitectura.png` con la arquitectura completa.
+#### Diagrama de arquitectura
+
+```mermaid
+flowchart TB
+    subgraph cloud["Cloud / Vercel"]
+        firebase[("Firebase\nFirestore + Storage")]
+        nodeapi["Node.js API\n(Express)"]
+        ui["UI\nReact + Vite + Tailwind"]
+        firebase <--> nodeapi
+        nodeapi <--> ui
+    end
+
+    subgraph k8s["Kubernetes (Helm umbrella: redes-p2)"]
+        dns["DNS Interceptor\n(Rust, UDP)"]
+        zc["Zonal Cache\n(Rust, HTTP/HTTPS)"]
+        apache["Apache\n(httpd:alpine)"]
+        simple["Java REST API\n(simple-api, Spring Boot)"]
+    end
+
+    client(["Cliente\nnslookup / curl"])
+    ext[("Sitios externos\nHTTP / HTTPS")]
+
+    client -- "1. consulta DNS (UDP)" --> dns
+    dns -- "2. /api/exists + /api/ip2country" --> nodeapi
+    dns -- "3. IP del cache por país" --> client
+    client -- "4. HTTP/HTTPS al cache" --> zc
+    zc -- "config dominio + validar sesión" --> nodeapi
+    zc -- "MISS: fetch origen" --> apache
+    zc -- "MISS: fetch origen" --> simple
+    zc -- "MISS: fetch origen" --> ext
+```
+
+> El diagrama Mermaid se renderiza directamente en GitHub. Para la entrega en
+> PDF puede exportarse a `imgs/arquitectura.png` desde cualquier visor Mermaid.
 
 ---
 
@@ -198,31 +247,101 @@ P2/zonal_cache/
 ### 3.2 DNS Interceptor (Rust)
 
 **Ubicación:** `P2/dns_interceptor/`
-**Lenguaje:** Rust
-**Despliegue:** Kubernetes vía Helm (subchart `dns-interceptor`)
+**Lenguaje:** Rust 2024 edition
+**Despliegue:** Kubernetes vía Helm (subchart `dns_interceptor`, servicio UDP)
 
 #### Responsabilidades
 
-- Recibir consultas DNS UDP, parsear cabecera (RFC 1035 + 2929).
-- Para dominios configurados: consultar `/api/geo/:ip` (IP cliente → país)
-  + `/api/geo/zones` (país → IP de Zonal Cache).
-- Responder al cliente con la IP del cache más cercano por país.
-- Forwardear al DNS externo (`8.8.8.8`) cualquier consulta no aplicable.
+- Escuchar consultas DNS sobre UDP y parsear el mensaje completo con
+  `trust-dns-proto` (cabecera + queries + answers, conforme RFC 1035).
+- Para consultas estándar tipo `A`/`AAAA`: resolver el dominio contra el
+  Node.js API y devolver la IP del Zonal Cache más cercano al cliente por
+  geolocalización.
+- Para cualquier otra consulta (no estándar, o tipo distinto de `A`/`AAAA`):
+  reenviar el paquete íntegro al DNS externo (`REMOTE_DNS_SERVER`) y devolver
+  su respuesta al cliente.
 
-> **TODO:** detallar lógica de parseo, endpoints exactos consumidos del
-> Node API, tipos de records soportados y estructura de modules. Información
-> a completar por la persona dueña del DNS Interceptor.
+#### Stack técnico
+
+| Crate | Uso |
+|---|---|
+| `tokio` | Runtime asincrónico + `UdpSocket` |
+| `trust-dns-proto` (0.22) | Parseo/serialización de mensajes DNS |
+| `reqwest` (0.12) | Cliente HTTP hacia el Node.js API |
+| `keshvar` (0.5, feature `geo`) | Lat/long por país (ISO 3166-1 alpha-2) |
+| `rapidgeo-distance` | Distancia haversine entre países |
+| `serde` / `serde_json` | Deserialización de respuestas del API |
+| `parking_lot` | `Mutex` del singleton de env |
+| `envie` | Lectura de `.env` |
+| `chrono` | Timestamps de logs |
+
+#### Lógica de resolución
+
+```
+Paquete UDP entrante
+  │
+  ├─ Parse con trust-dns-proto → Message
+  │
+  ├─ ¿QR=0, OPCODE=0, tipo ∈ {A, AAAA}?
+  │     NO → forward a REMOTE_DNS_SERVER, devolver respuesta
+  │     SÍ ↓
+  │
+  ├─ GET {DNS_API}{DNS_EXISTS_ENDPOINT}?name=<dominio>
+  │     → HashMap { código_país: ip_cache }
+  │     (si falla la llamada → forward al DNS externo)
+  │
+  ├─ GET {DNS_API}{IP_COUNTRY_ENDPOINT}?ip=<ip-cliente>
+  │     → { "response": "<código_país>" }
+  │     (si falla → selección aleatoria entre las IPs disponibles)
+  │
+  ├─ Selección del cache:
+  │     1. match exacto del país del cliente → usa esa IP
+  │     2. sin match → país más cercano por distancia haversine
+  │     3. IP no geolocalizable o empate → IP aleatoria
+  │
+  └─ Construye record A/AAAA (TTL = env TTL), set MessageType::Response,
+     serializa con to_vec(), envía al cliente
+```
+
+La selección del cache más cercano usa `keshvar` para obtener lat/long de cada
+país y `rapidgeo-distance::haversine` para minimizar la distancia geodésica
+entre el país del cliente y los países con cache disponible.
+
+#### Estructura
+
+```
+P2/dns_interceptor/
+├── Cargo.toml
+├── Dockerfile                     # builder rust:1.88 + debian:bookworm-slim
+├── .env
+└── src/
+    ├── main.rs                    # bind UdpSocket, loop recv_from, spawn por request
+    ├── dns/
+    │   ├── requests.rs            # handle_dns_request + forward_dns_request
+    │   ├── record_types.rs        # handle_record: selección de cache por geo
+    │   └── http_client.rs         # dns_get + get_ip_country_code
+    ├── env/                       # LazyLock<Arc<Mutex<Env>>> de variables
+    ├── error/                     # country, http, missingkey, missingvar
+    └── models/
+        └── country.rs             # Country { code, lat, long } + closest()
+```
 
 #### Variables de entorno
 
-| Variable | Descripción |
-|---|---|
-| `DNS_API` | Base URL del Node API |
-| `DNS_EXISTS_ENDPOINT` | Endpoint para verificar dominio |
-| `IP_COUNTRY_ENDPOINT` | Endpoint para lookup IP → país |
-| `PORT` | Puerto UDP de escucha |
-| `REMOTE_DNS_SERVER` | DNS al que reenvía consultas no aplicables |
-| `TTL` | TTL del record que devuelve |
+| Variable | Ejemplo | Descripción |
+|---|---|---|
+| `DNS_API` | `http://backend:8080` | Base URL del Node.js API |
+| `DNS_EXISTS_ENDPOINT` | `/api/exists` | Endpoint que mapea dominio → caches por país |
+| `IP_COUNTRY_ENDPOINT` | `/api/ip2country` | Endpoint que mapea IP cliente → país |
+| `DNS_RESOLVER_ENDPOINT` | `/api/dns_resolver` | Endpoint de resolución alterna (reservado) |
+| `PORT` | `8053` | Puerto UDP de escucha (8053 en K8s para evitar choque con CoreDNS) |
+| `REMOTE_DNS_SERVER` | `8.8.8.8:53` | DNS externo al que reenvía consultas no aplicables |
+| `TTL` | `300` | TTL del record que devuelve |
+
+#### Pruebas
+
+Por la naturaleza del módulo (I/O de red UDP), las pruebas son de integración:
+se ejercita con `nslookup`/`dig` contra el puerto UDP del servicio (ver sección 5.5).
 
 ---
 
@@ -414,31 +533,92 @@ API real.
 
 ### 3.5 REST API en Java (Spring Boot)
 
-**Ubicación:** `P2/rest-api/`
-**Stack:** Spring Boot + Maven
-**Despliegue:** Kubernetes vía Helm (subchart `simple-api`)
+**Ubicación:** `P2/simple_api/`
+**Stack:** Spring Boot 3.3 + `spring-boot-starter-web` + Maven, Java 21
+**Despliegue:** Kubernetes vía Helm (subchart `simple-api`, imagen `mrj006/redes-p2-simple-api:1.0.0`)
 
 #### Responsabilidades
 
-- API REST de ejemplo con verbos GET/POST/PUT/DELETE sobre el recurso `Book`.
-- Sirve como origen testeable por el Zonal Cache.
+- API REST simple que implementa los cuatro verbos HTTP (GET/POST/PUT/DELETE)
+  sobre un único recurso, según pide el enunciado.
+- Sirve como origen cluster-interno testeable por el Zonal Cache.
 
-> **TODO:** detallar endpoints concretos, modelo `Book`, controladores y
-> tests. Información a completar por la persona dueña del Java REST API.
+#### Endpoints
+
+Todos bajo `@RequestMapping("/api/resource")` en `ResourceController`. Cada uno
+devuelve un JSON con `method`, `message` y `timestamp` (ISO-8601):
+
+| Método | Path | Status | Respuesta |
+|---|---|---|---|
+| `GET` | `/api/resource` | 200 | `{ method: "GET", message: "Resource retrieved successfully", timestamp }` |
+| `POST` | `/api/resource` | 201 | `{ method: "POST", message: "Resource created successfully", timestamp }` |
+| `PUT` | `/api/resource` | 200 | `{ method: "PUT", message: "Resource updated successfully", timestamp }` |
+| `DELETE` | `/api/resource` | 200 | `{ method: "DELETE", message: "Resource deleted successfully", timestamp }` |
+
+#### Estructura
+
+```
+P2/simple_api/
+├── pom.xml                        # Spring Boot 3.3.0, Java 21, artifact simple-api:1.0.0
+├── Dockerfile                     # build eclipse-temurin:21-jdk-alpine + mvn package; runtime jre-alpine
+└── src/main/
+    ├── java/com/simpleapi/
+    │   ├── Application.java        # @SpringBootApplication entrypoint
+    │   └── controller/ResourceController.java
+    └── resources/application.properties   # server.port=${SERVER_PORT:8080}
+```
+
+#### Variables de entorno
+
+| Variable | Default | Descripción |
+|---|---|---|
+| `SERVER_PORT` | `8080` | Puerto HTTP de escucha |
+
+> **Nota:** existe en la rama `Java-API` una variante alterna en `P2/rest-api/`
+> (CRUD del recurso `Book`). El umbrella chart despliega el subchart `simple-api`
+> (`P2/simple_api/`, `ResourceController`), por lo que esa es la versión canónica
+> para la entrega.
 
 ---
 
 ### 3.6 Apache Server
 
-**Despliegue:** Kubernetes vía Helm (subchart `apache`, imagen `httpd:alpine`)
+**Despliegue:** Kubernetes vía Helm (subchart `apache`, imagen pública `httpd:alpine`)
 
 #### Responsabilidades
 
-- Sirve una página HTML estática.
-- Sirve como segundo origen testeable por el Zonal Cache (HTTP plano).
+- Sirve una página HTML estática mínima.
+- Sirve como segundo origen testeable por el Zonal Cache (HTTP plano, cluster-interno).
 
-> **TODO:** detallar ConfigMap del HTML servido y cualquier override del
-> chart si aplica. Información a completar por la persona dueña del Apache.
+#### Cómo sirve el HTML
+
+No usa imagen propia ni ConfigMap. El Deployment sobreescribe el `command` del
+contenedor `httpd:alpine`: genera el `index.html` en runtime y arranca Apache en
+foreground:
+
+```sh
+echo "<!DOCTYPE html><html><body><h1>Hello from ${HELM_RELEASE_NAME}!</h1></body></html>" \
+  > /usr/local/apache2/htdocs/index.html
+httpd-foreground
+```
+
+`HELM_RELEASE_NAME` se inyecta como env desde `nameOverride | default Release.Name`,
+así el HTML refleja el nombre del release.
+
+#### Configuración del chart
+
+| Parámetro | Valor |
+|---|---|
+| `image.repository` | `httpd:alpine` |
+| `service.type` | `LoadBalancer` |
+| `service.port` | `8081` |
+| `service.targetPort` | `80` |
+| `livenessProbe` | TCP al puerto 80 |
+| `readinessProbe` | HTTP GET `/` al puerto 80 |
+
+> **Nota:** el `Chart.yaml` del subchart se llama `apache-httpd` pero el
+> directorio es `apache`. El dep en el umbrella `Chart.yaml` se declara como
+> `apache-httpd`, lo que rompe `helm dep update` (ver Troubleshooting 9.2).
 
 ---
 
@@ -466,8 +646,8 @@ cd ../dns_interceptor
 docker build -t mrj006/redes-p2-dns-interceptor:1.0.0 .
 docker push mrj006/redes-p2-dns-interceptor:1.0.0
 
-# Java REST API
-cd ../rest-api
+# Java REST API (simple-api)
+cd ../simple_api
 docker build -t mrj006/redes-p2-simple-api:1.0.0 .
 docker push mrj006/redes-p2-simple-api:1.0.0
 ```
@@ -476,11 +656,25 @@ Apache usa la imagen pública `httpd:alpine` (no requiere build).
 
 ### 4.3 Instalación del umbrella chart
 
+El umbrella chart `P2/redes-p2/` declara cuatro dependencias: `apache-httpd`,
+`dns-interceptor`, `simple-api` y `zonal-cache`. Cada env del Zonal Cache se
+inyecta vía `values.yaml` del umbrella (ver §3.1).
+
 ```bash
 cd P2/redes-p2
 helm dep update
 helm install redes-p2 .
 ```
+
+> **Importante (deuda conocida):** los directorios de dos subcharts no coinciden
+> con el nombre declarado en el dep del umbrella `Chart.yaml`:
+> `charts/apache/` (Chart name `apache-httpd`) y `charts/dns_interceptor/`
+> (dep name `dns-interceptor`). Esto hace fallar `helm dep update` con
+> `directory charts/<nombre> not found`. Como los subcharts son locales,
+> `helm template .` y `helm install .` renderizan correctamente sin ejecutar
+> `helm dep update`. Para arreglarlo de raíz, alinear nombre de directorio y dep
+> (renombrar `charts/apache` → `charts/apache-httpd` y `charts/dns_interceptor`
+> → `charts/dns-interceptor`, o cambiar los nombres en el `Chart.yaml`).
 
 ### 4.4 Verificación
 
@@ -513,11 +707,11 @@ entorno se configuran en Vercel dashboard → Settings → Environment Variables
 > Sustituir `<API_KEY>` por una key válida creada desde la UI.
 
 ```bash
-# MISS → fetch del Java API → cache → 200
-curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/books/1
+# MISS → fetch del Java API (ResourceController /api/resource) → cache → 200
+curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/api/resource
 
 # HIT → mismo response, latencia menor
-curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/books/1
+curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/api/resource
 ```
 
 ### 5.2 Pruebas del Zonal Cache contra Apache
@@ -542,13 +736,23 @@ curl -sS -k -H "x-api-key: <API_KEY>" "https://<IP>:8443/wiki/Rust_(programming_
 
 ### 5.5 Pruebas del DNS Interceptor
 
-```bash
-# Consulta de dominio configurado en la UI
-nslookup ejemplo.com <DNS_INTERCEPTOR_IP>
+El servicio escucha UDP en el puerto `8053` (no el 53, para no chocar con
+CoreDNS dentro del clúster). Sustituir `<DNS_IP>` por la IP del Service.
 
-# Inspección binaria del paquete (RFC 1035)
-dig @<DNS_INTERCEPTOR_IP> ejemplo.com +tcp +short
+```bash
+# Dominio configurado → debe responder con la IP del cache más cercano por país
+nslookup -port=8053 ejemplo.com <DNS_IP>
+
+# Equivalente con dig (consulta tipo A sobre UDP en puerto 8053)
+dig -p 8053 @<DNS_IP> ejemplo.com A +short
+
+# Consulta NO estándar (ej. tipo TXT) → debe reenviarse al DNS externo (8.8.8.8)
+dig -p 8053 @<DNS_IP> google.com TXT
 ```
+
+Verificar en los logs del pod (`kubectl logs -l app=dns-interceptor`):
+- `Responded locally.` cuando resolvió contra el Node API + geolocalización.
+- `Forwarded to API.` / `Forwarded as ...` cuando reenvió al DNS externo.
 
 ### 5.6 Pruebas de la UI
 
@@ -717,7 +921,7 @@ descripción.
 
 | Problema | Causa | Solución |
 |---|---|---|
-| `helm dep update` falla con `directory charts/apache-httpd not found` | Inconsistencia entre dep name y dir name | Renombrar `charts/apache/` → `charts/apache-httpd/` o cambiar dep name en `Chart.yaml`. Render con `helm template` funciona igual |
+| `helm dep update` falla con `directory charts/apache-httpd not found` (y/o `dns-interceptor`) | Inconsistencia entre dep name y nombre de directorio en dos subcharts: `charts/apache` (dep `apache-httpd`) y `charts/dns_interceptor` (dep `dns-interceptor`) | Renombrar los directorios para que coincidan con el dep, o ajustar los nombres en el `Chart.yaml`. `helm template .` / `helm install .` renderizan igual sin `helm dep update` |
 | Cache responde `503` al iniciar | Node API caído o no alcanzable | Verificar `NODE_API_BASE_URL` + conectividad. Cache devuelve config stale si la tiene en memoria |
 | Cache responde `panic` por rustls | Dos providers (ring + aws_lc_rs) instalados sin elegir uno | `main.rs` ya instala `ring` al boot — verificar que la línea esté presente |
 | Vercel devuelve `FirebaseError: Bucket name not specified` | Falta `FIREBASE_STORAGE_BUCKET` en env vars | Configurar en Vercel dashboard → Settings → Environment Variables |
