@@ -3,6 +3,7 @@
  * apikeyService se mockea para aislar el middleware de Firestore.
  */
 
+jest.mock('../../src/config/firebase', () => ({ db: {} }));
 jest.mock('../../src/services/apikeyService');
 
 const { validateApiKey } = require('../../src/services/apikeyService');

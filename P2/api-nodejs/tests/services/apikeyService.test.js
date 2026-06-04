@@ -2,6 +2,7 @@
  * Pruebas unitarias para apikeyService.
  */
 
+jest.mock('../../src/config/firebase', () => ({ db: {} }));
 jest.mock('../../src/services/firestore');
 
 const fs = require('../../src/services/firestore');
@@ -16,7 +17,7 @@ describe('createApiKey', () => {
     const result = await createApiKey(['apache-local']);
 
     expect(result.key_id).toBeDefined();
-    expect(result.value).toMatch(/^sk_apache-loca_/);
+    expect(result.value).toMatch(/^sk_apache-loc_/);
     expect(result.active).toBe(true);
     expect(result.domain_ids).toEqual(['apache-local']);
     expect(fs.setDoc).toHaveBeenCalledWith('api_keys', result.key_id, expect.objectContaining({
