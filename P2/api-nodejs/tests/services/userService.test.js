@@ -3,6 +3,7 @@
  * bcrypt se mockea para que las pruebas no sean lentas por el factor de costo.
  */
 
+jest.mock('../../src/config/firebase', () => ({ db: {} }));
 jest.mock('../../src/services/firestore');
 jest.mock('bcrypt');
 

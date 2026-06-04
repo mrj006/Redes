@@ -3,6 +3,7 @@
  * Firestore y dns se mockean completamente — no hay red real.
  */
 
+jest.mock('../../src/config/firebase', () => ({ db: {} }));
 jest.mock('../../src/services/firestore');
 jest.mock('dns', () => ({ promises: { resolveTxt: jest.fn() } }));
 
