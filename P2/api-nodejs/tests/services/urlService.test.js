@@ -2,6 +2,7 @@
  * Pruebas unitarias para urlService.
  */
 
+jest.mock('../../src/config/firebase', () => ({ db: {} }));
 jest.mock('../../src/services/firestore');
 
 const fs = require('../../src/services/firestore');
