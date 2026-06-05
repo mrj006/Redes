@@ -153,9 +153,6 @@ flowchart TB
     zc -- "MISS: fetch origen" --> ext
 ```
 
-> El diagrama Mermaid se renderiza directamente en GitHub. Para la entrega en
-> PDF puede exportarse a `imgs/arquitectura.png` desde cualquier visor Mermaid.
-
 ---
 
 ## 3. Componentes
@@ -574,11 +571,6 @@ P2/simple_api/
 |---|---|---|
 | `SERVER_PORT` | `8080` | Puerto HTTP de escucha |
 
-> **Nota:** existe en la rama `Java-API` una variante alterna en `P2/rest-api/`
-> (CRUD del recurso `Book`). El umbrella chart despliega el subchart `simple-api`
-> (`P2/simple_api/`, `ResourceController`), por lo que esa es la versión canónica
-> para la entrega.
-
 ---
 
 ### 3.6 Apache Server
@@ -615,10 +607,6 @@ así el HTML refleja el nombre del release.
 | `service.targetPort` | `80` |
 | `livenessProbe` | TCP al puerto 80 |
 | `readinessProbe` | HTTP GET `/` al puerto 80 |
-
-> **Nota:** el `Chart.yaml` del subchart se llama `apache-httpd` pero el
-> directorio es `apache`. El dep en el umbrella `Chart.yaml` se declara como
-> `apache-httpd`, lo que rompe `helm dep update` (ver Troubleshooting 9.2).
 
 ---
 
@@ -665,16 +653,6 @@ cd P2/redes-p2
 helm dep update
 helm install redes-p2 .
 ```
-
-> **Importante (deuda conocida):** los directorios de dos subcharts no coinciden
-> con el nombre declarado en el dep del umbrella `Chart.yaml`:
-> `charts/apache/` (Chart name `apache-httpd`) y `charts/dns_interceptor/`
-> (dep name `dns-interceptor`). Esto hace fallar `helm dep update` con
-> `directory charts/<nombre> not found`. Como los subcharts son locales,
-> `helm template .` y `helm install .` renderizan correctamente sin ejecutar
-> `helm dep update`. Para arreglarlo de raíz, alinear nombre de directorio y dep
-> (renombrar `charts/apache` → `charts/apache-httpd` y `charts/dns_interceptor`
-> → `charts/dns-interceptor`, o cambiar los nombres en el `Chart.yaml`).
 
 ### 4.4 Verificación
 
@@ -816,8 +794,6 @@ en cada archivo `lru.rs`, `lfu.rs`, `fifo.rs`, `mru.rs`, `random.rs`.
 
 ## 7. Recomendaciones
 
-Mínimo 10 según rúbrica.
-
 1. **Adoptar Helm como única herramienta de despliegue.** El subchart
    pattern (umbrella + N deps) permite mantener cada componente
    independientemente y montar/desmontar el sistema con un solo comando.
@@ -862,8 +838,6 @@ Mínimo 10 según rúbrica.
 ---
 
 ## 8. Conclusiones
-
-Mínimo 10 según rúbrica.
 
 1. **El patrón umbrella chart escala bien con varios servicios.** Cuatro
    subcharts (apache, dns-interceptor, simple-api, zonal-cache) conviven
