@@ -10,7 +10,7 @@
 # durante el build de runtime y luego se purga del image final para
 # mantenerla slim.
 
-FROM rust:1.85-bookworm AS builder
+FROM rust:1.88-bookworm AS builder
 
 WORKDIR /build
 
@@ -29,8 +29,9 @@ FROM debian:bookworm-slim
 
 # ca-certificates: reqwest valida cert chain de Vercel + origenes HTTPS
 # externos como wikipedia.org.
-# openssl: usado solo para generar el par self-signed de SSL termination;
-# se purga del image final.
+# openssl: genera el par self-signed de SSL termination. NO se purga: el
+# binario enlaza libssl.so.3 en runtime, y purgar openssl con autoremove se
+# llevaba libssl3, dejando el binario sin su shared library (crash al boot).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates openssl \
     && mkdir -p /etc/zonal \
@@ -39,8 +40,6 @@ RUN apt-get update \
          -out /etc/zonal/tls.crt \
          -subj "/CN=zonal-cache" \
     && chmod 600 /etc/zonal/tls.key \
-    && apt-get purge -y openssl \
-    && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
