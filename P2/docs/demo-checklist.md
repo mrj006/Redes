@@ -204,30 +204,47 @@ nslookup -type=MX -port=$DNSPORT google.com $NODE
 
 ### 3.1 Demostrar geo-routing multi-zona (override ip2city)
 
-> Requiere el endpoint `POST /api/ip2city` desplegado en el Node API.
+El interceptor enruta por el **país de la IP origen** del cliente. En kind esa
+IP viene SNAT-eada a la gateway de la red de pods (`10.244.0.1`), así que todos
+los `dig`/`nslookup` se ven desde la misma IP. Para demostrar "cliente país X →
+caché X" sin clientes en varios países, se fuerza el país de esa IP con un
+override en `ip2city` (el `geoService` lo lee antes que el MMDB) — igual que en
+el P1.
 
-**Qué:** crear 2+ zonas y forzar el país del cliente para ver que el caché
-devuelto cambia según el país.
-**Cómo:**
+**Paso 0 — descubrir el src IP que ve el interceptor:**
 ```bash
-JWT=<token de UI (login)>
+nslookup -port=$DNSPORT apache.local $NODE >/dev/null
+kubectl logs -l app=dns-interceptor --tail=5 | grep "from client"
+# ej: Query: apache.local. ... from client 10.244.0.1 -> cache 172.18.0.2
+SRC=10.244.0.1     # usar el IP que aparezca
+```
+
+**Paso 1 — login + 2 zonas con caché distinto por país:**
+```bash
 API=https://p2-api-nodejs.vercel.app
-# 1. zonas en 2 paises con IPs de caché distintas
+JWT=$(curl -sS -X POST $API/api/auth/login -H "Content-Type: application/json" \
+  -d '{"username":"demo","password":"DemoRedes2026!"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['token'])")
 curl -sS -X POST $API/api/geo/zones -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{"country_code":"CR","country_name":"Costa Rica","cache_url":"http://172.18.0.2:31859","algorithm":"LRU"}'
 curl -sS -X POST $API/api/geo/zones -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{"country_code":"US","country_name":"United States","cache_url":"http://10.0.0.99:8080","algorithm":"LRU"}'
-# 2. averiguar el src IP que ve el interceptor (en los logs del pod) y forzarlo a CR
+curl -sS $API/api/exists?name=apache.local      # → {"CR":"172.18.0.2","US":"10.0.0.99"}
+```
+
+**Paso 2 — flip del país del cliente y ver que cambia el caché:**
+```bash
+# cliente como CR
 curl -sS -X POST $API/api/ip2city -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
-  -d '{"ip":"<SRC_IP>","country":"Costa Rica","code":"CR"}'
+  -d "{\"ip\":\"$SRC\",\"country\":\"Costa Rica\",\"code\":\"CR\"}"
 dig -p $DNSPORT @$NODE apache.local A +short        # → 172.18.0.2 (caché CR)
-# 3. cambiar el override a US y repetir
+# cliente como US
 curl -sS -X POST $API/api/ip2city -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
-  -d '{"ip":"<SRC_IP>","country":"United States","code":"US"}'
+  -d "{\"ip\":\"$SRC\",\"country\":\"United States\",\"code\":\"US\"}"
 dig -p $DNSPORT @$NODE apache.local A +short        # → 10.0.0.99 (caché US)
 ```
-**Esperado:** el record A cambia de la IP del caché CR a la del US al cambiar el
-país de la IP de prueba — demuestra el geo-routing.
+**Esperado (verificado):** el record A cambia de `172.18.0.2` (caché CR) a
+`10.0.0.99` (caché US) al cambiar el país de la IP — demuestra el geo-routing.
+El log del interceptor lo confirma: `from client <SRC> -> cache <ip>`.
 
 ---
 
