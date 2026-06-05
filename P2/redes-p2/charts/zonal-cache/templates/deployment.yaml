@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Values.nameOverride | default $.Release.Name }}
+  labels:
+    app: {{ $.Values.nameOverride | default $.Release.Name }}
+spec:
+  replicas: {{ $.Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $.Values.nameOverride | default $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Values.nameOverride | default $.Release.Name }}
+    spec:
+      containers:
+        - name: {{ $.Values.nameOverride | default $.Release.Name }}
+          image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $.Values.service.httpPort }}
+            - name: https
+              containerPort: {{ $.Values.service.httpsPort }}
+          env:
+            {{- range $key, $value := $.Values.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: cache-storage
+              mountPath: {{ index $.Values.env "CACHE_ROOT_PATH" | default "/var/cache/zonal" | quote }}
+      volumes:
+        - name: cache-storage
+          emptyDir: {}

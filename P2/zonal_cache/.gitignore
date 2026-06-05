@@ -4,3 +4,11 @@
 # Secrets - NUNCA commitear
 .env
 *.json
+
+# Certificados TLS locales de prueba - NUNCA commitear
+certs/
+*.pem
+*.crt
+*.key
+.env.local
+cache-data/

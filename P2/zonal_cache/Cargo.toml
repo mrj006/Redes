@@ -23,6 +23,57 @@ chrono = "0.4.44"
 # Combinadores async (try_join_all si se necesita fan-out futuro).
 futures = "0.3"
 
+# Generador de numeros aleatorios. Usado por la politica RANDOM de Layer 3.
+# Misma version que el P1 dns_interceptor para coherencia.
+rand = "0.10.1"
+
+# Cliente HTTP/HTTPS asincrono. Lo usa Layer 4 (node_api::client) para
+# hablar con el Node.js API. Feature `json` habilita parseo serde
+# integrado en `.json::<T>()`. Feature `rustls-tls` evita la dependencia
+# del sistema operativo en libssl: TLS puramente Rust, util para
+# contenedores distroless.
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+
+# Framework HTTP server. Lo usa Layer 5 (server) para aceptar requests
+# entrantes y orquestar el pipeline (auth, cache, match, origin fetch).
+# Construido sobre hyper + tokio.
+axum = "0.7"
+
+# Server HTTPS con terminacion TLS para Layer 8. axum no trae TLS server
+# nativo; axum-server expone bind_rustls + RustlsConfig y sirve el mismo
+# Router de Layer 5. Feature tls-rustls usa rustls (mismo stack TLS que
+# reqwest), sin dependencia de libssl del sistema operativo.
+axum-server = { version = "0.7", features = ["tls-rustls"] }
+
+# Dependencia directa de rustls solo para instalar el CryptoProvider en
+# `main`. reqwest (ring) y axum-server (aws_lc_rs) activan providers
+# distintos; con ambos presentes rustls no puede auto-elegir y hace
+# panic. Elegimos `ring` explicito en runtime para resolver la ambiguedad.
+rustls = "0.23"
+
+# Decode base64url del payload del JWT en `jwt::read_expiry` (lee el
+# claim `exp` sin verificar firma; la firma la verifica el Node API).
+base64 = "0.22"
+
+# Hash determinístico de las keys del disk cache (sha256(domain_id+url)).
+# Solo se usa para nombre de archivo, no para criptografía: cualquier
+# hash decente alcanza; sha2 es estable y sin deps extra.
+sha2 = "0.10"
+
+[dev-dependencies]
+# Servidor HTTP mock para tests de `node_api::client`. Permite asserts
+# deterministicos sobre URL, headers, body de cada request sin tocar
+# la red real ni depender de un Node.js API corriendo.
+mockito = "1"
+
+# Trait extensions de tower (axum lo usa). En tests permite hacer
+# `app.oneshot(request)` para ejercitar el handler sin abrir un socket TCP.
+tower = { version = "0.5", features = ["util"] }
+
+# Directorios temporales en los tests del cache de disco (Layer 7) que
+# escriben body+meta y necesitan limpieza determinista al final.
+tempfile = "3"
+
 [[bin]]
 name = "zonal_cache"
 path = "src/main.rs"
