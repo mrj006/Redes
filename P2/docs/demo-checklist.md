@@ -113,37 +113,85 @@ dispatch por nombre de política.
 
 ## 3. DNS Interceptor (10%)
 
-Levantar el interceptor (en clúster usa el Service; local usa el puerto 8053).
-Variables apuntan al Node API en vivo (`/api/exists`, `/api/ip2country`).
+El interceptor escucha UDP. En kind los `LoadBalancer` quedan `<pending>`, así
+que se llega por **NodePort** (UDP) + la **IP del nodo kind**, no por el puerto
+8053 del contenedor.
 
-**Qué:** consulta de un dominio gestionado → responde con la IP del caché más
-cercano por geolocalización (no reenvía).
+**Qué:** obtener IP del nodo y el NodePort del DNS (sustituir en los comandos).
 **Cómo:**
 ```bash
-dig -p 8053 @<DNS_IP> wiki-test.local A +short
-nslookup -port=8053 wiki-test.local <DNS_IP>
+NODE=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' redes-p2-control-plane)
+DNSPORT=$(kubectl get svc dns-interceptor -o jsonpath='{.spec.ports[0].nodePort}')
+echo "$NODE  $DNSPORT"     # ej. 172.18.0.2  30436
 ```
-**Esperado:** una IP de caché (la del país asignado/cercano). Log del pod:
-`Responded locally.`
+**Esperado:** una IP (ej. `172.18.0.2`) y un puerto (ej. `30436`).
+
+**Qué:** consulta de un dominio gestionado → responde con la IP del caché por
+geolocalización (no reenvía).
+**Cómo:**
+```bash
+dig -p $DNSPORT @$NODE apache.local A +short
+dig -p $DNSPORT @$NODE wiki-test.local A +short
+nslookup -port=$DNSPORT apache.local $NODE
+```
+**Esperado:** la IP del caché (la de la `geo_zone` del país asignado/cercano,
+ej. `172.18.0.2`). Log del pod: `Responded locally.`
 
 **Qué:** consulta NO gestionada → reenvía al DNS externo (RFC: paquete válido).
 **Cómo:**
 ```bash
-dig -p 8053 @<DNS_IP> google.com A +short
+dig -p $DNSPORT @$NODE google.com A +short
 ```
 **Esperado:** IPs reales de Google (vía 8.8.8.8). Log: `Forwarded ...`.
 
 **Qué:** consulta de tipo no soportado → reenvío (demuestra el parseo del header).
 **Cómo:**
 ```bash
-dig -p 8053 @<DNS_IP> google.com TXT
+dig -p $DNSPORT @$NODE google.com TXT
 ```
 **Esperado:** respuesta TXT real reenviada del externo.
+
+**Qué:** ver la decisión del interceptor en los logs.
+**Cómo:** `kubectl logs -l app=dns-interceptor --tail=20`
+**Esperado:** `Responded locally.` para gestionados, `Forwarded ...` para el resto.
 
 > Geolocalización: el interceptor llama `GET /api/exists?name=<dominio>` (mapa
 > país→IP) y `GET /api/ip2country?ip=<cliente>` (país del cliente), y elige el
 > caché por distancia geográfica (haversine). Requiere `geo_zones` con
 > `cache_url` que resuelvan a IPs.
+>
+> **Geo-routing multi-zona (cliente país X → caché X):** con una sola
+> `geo_zone` todos los gestionados devuelven el mismo caché. Para demostrar el
+> ruteo por país sin clientes en varios países, se fuerza el país de la IP de
+> prueba con un override en `ip2city` (el `geoService` lo lee antes que el
+> MMDB). Ver §3.1.
+
+### 3.1 Demostrar geo-routing multi-zona (override ip2city)
+
+> Requiere el endpoint `POST /api/ip2city` desplegado en el Node API.
+
+**Qué:** crear 2+ zonas y forzar el país del cliente para ver que el caché
+devuelto cambia según el país.
+**Cómo:**
+```bash
+JWT=<token de UI (login)>
+API=https://p2-api-nodejs.vercel.app
+# 1. zonas en 2 paises con IPs de caché distintas
+curl -sS -X POST $API/api/geo/zones -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"country_code":"CR","country_name":"Costa Rica","cache_url":"http://172.18.0.2:31859","algorithm":"LRU"}'
+curl -sS -X POST $API/api/geo/zones -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"country_code":"US","country_name":"United States","cache_url":"http://10.0.0.99:8080","algorithm":"LRU"}'
+# 2. averiguar el src IP que ve el interceptor (en los logs del pod) y forzarlo a CR
+curl -sS -X POST $API/api/ip2city -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"ip":"<SRC_IP>","country":"Costa Rica","code":"CR"}'
+dig -p $DNSPORT @$NODE apache.local A +short        # → 172.18.0.2 (caché CR)
+# 3. cambiar el override a US y repetir
+curl -sS -X POST $API/api/ip2city -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"ip":"<SRC_IP>","country":"United States","code":"US"}'
+dig -p $DNSPORT @$NODE apache.local A +short        # → 10.0.0.99 (caché US)
+```
+**Esperado:** el record A cambia de la IP del caché CR a la del US al cambiar el
+país de la IP de prueba — demuestra el geo-routing.
 
 ---
 
@@ -152,23 +200,32 @@ dig -p 8053 @<DNS_IP> google.com TXT
 Es el componente de mayor peso. Demostrar **auth dual, los 4 orígenes, SSL
 termination, MISS/HIT, cuota por dominio y los 5 algoritmos**.
 
-`<ZC>` = IP del Service del Zonal Cache (clúster) o `localhost` (local).
+**Setup (kind):** los `LoadBalancer` quedan `<pending>`, así que se expone el
+caché con `kubectl port-forward` (TCP). Dejar esto corriendo en otra terminal:
+```bash
+kubectl port-forward svc/zonal-cache 18080:8080 18443:8443
+```
+Variables de la demo (datos ya cargados en Firestore):
+```bash
+KEY=sk_wiki-test-_f42b4edd478440da95fb7bcc3e4f0931   # autorizada para los 4 dominios
+# dominios: apache.local  java.local  wiki-test.local  wikitest
+```
 
 ### 4.1 Autenticación por API key
 
 **Qué:** petición con `x-api-key` válida → autenticada.
 **Cómo:**
 ```bash
-curl -sS -H "Host: <dominio>" -H "x-api-key: <KEY_VALIDA>" \
-  -w "\n[%{http_code}]\n" http://<ZC>:8080/
+curl -sS -H "Host: apache.local" -H "x-api-key: $KEY" \
+  -w "\n[%{http_code}]\n" http://localhost:18080/
 ```
 **Esperado:** `200` + contenido del origen.
 
 **Qué:** API key inválida → rechazo.
 **Cómo:**
 ```bash
-curl -sS -H "Host: <dominio>" -H "x-api-key: sk_invalida" \
-  -o /dev/null -w "[%{http_code}]\n" http://<ZC>:8080/
+curl -sS -H "Host: apache.local" -H "x-api-key: sk_invalida" \
+  -o /dev/null -w "[%{http_code}]\n" http://localhost:18080/
 ```
 **Esperado:** `401`.
 
@@ -177,26 +234,30 @@ curl -sS -H "Host: <dominio>" -H "x-api-key: sk_invalida" \
 **Qué:** sin credenciales en una URL que acepta user/pass → redirige al login del UI.
 **Cómo:**
 ```bash
-curl -sS -H "Host: <dominio>" -o /dev/null \
-  -w "[%{http_code} -> %{redirect_url}]\n" http://<ZC>:8080/
+curl -sS -H "Host: apache.local" -o /dev/null \
+  -w "[%{http_code} -> %{redirect_url}]\n" http://localhost:18080/
 ```
 **Esperado:** `302` → URL del login del UI.
 
-**Qué:** login → token de sesión → petición autenticada; luego logout → la
-misma sesión deja de servir (verificación de sesión en cada request).
+**Qué:** login → token de sesión → petición autenticada; token inválido → 302.
+Usuario de demo: `demo` / `DemoRedes2026!` (acceso a los 4 dominios).
 **Cómo:**
 ```bash
 # 1. obtener token de sesión
-curl -sS -X POST https://p2-api-nodejs.vercel.app/api/cache/auth/login \
+TOK=$(curl -sS -X POST https://p2-api-nodejs.vercel.app/api/cache/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"<user>","password":"<pass>","domain_id":"<domain_id>"}'
+  -d '{"username":"demo","password":"DemoRedes2026!","domain_id":"apache-local"}' \
+  | python3 -c "import sys,json;print(json.load(sys.stdin)['token'])")
 # 2. usar el token en el caché
-curl -sS -H "Host: <dominio>" -H "Authorization: Bearer <token>" \
-  -w "\n[%{http_code}]\n" http://<ZC>:8080/
+curl -sS -H "Host: apache.local" -H "Authorization: Bearer $TOK" \
+  -w "\n[%{http_code}]\n" http://localhost:18080/
+# 3. token inválido -> redirect
+curl -sS -H "Host: apache.local" -H "Authorization: Bearer fake.token" \
+  -o /dev/null -w "[%{http_code} -> %{redirect_url}]\n" http://localhost:18080/
 ```
-**Esperado:** paso 1 devuelve `{token, expires_at}`; paso 2 devuelve `200`.
-Tras logout/expiración el mismo token da `302` (re-login), demostrando que la
-sesión se valida contra el Node API en cada petición.
+**Esperado:** paso 1 devuelve `{token, expires_at}`; paso 2 `200`; paso 3 `302`.
+La sesión se valida contra el Node API en cada petición (logout/expiración →
+`302` re-login).
 
 ### 4.3 Los 4 orígenes (requisito explícito del enunciado)
 
@@ -205,21 +266,20 @@ sesión se valida contra el Node API en cada petición.
 
 **Cómo:**
 ```bash
-KEY=<key-autorizada>
-# 1. REST API Java (interno) — dominio con pattern http://simple-api:8080/*
-curl -sS -H "Host: <dom-java>"   -H "x-api-key: $KEY" http://<ZC>:8080/api/resource
-# 2. Apache (interno) — pattern http://apache-httpd:80/*
-curl -sS -H "Host: <dom-apache>" -H "x-api-key: $KEY" http://<ZC>:8080/
+# 1. REST API Java (interno) — pattern http://simple-api:8080/*
+curl -sS -H "Host: java.local"      -H "x-api-key: $KEY" http://localhost:18080/api/resource
+# 2. Apache (interno) — pattern http://apache-httpd:8081/*
+curl -sS -H "Host: apache.local"    -H "x-api-key: $KEY" http://localhost:18080/
 # 3. HTTP externo — pattern http://example.com/*
-curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" http://<ZC>:8080/
-# 4. HTTPS externo — pattern https://httpbin.org/*
-curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" http://<ZC>:8080/
+curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" http://localhost:18080/
+# 4. HTTPS externo — pattern https://example.com/* (fetch por TLS del lado origen)
+curl -sS -k -H "Host: wikitest"     -H "x-api-key: $KEY" https://localhost:18443/
 ```
 **Esperado:**
 1. JSON `{... "message":"Resource retrieved successfully" ...}`
-2. HTML `It works!`
+2. HTML `Hello from apache-httpd!`
 3. HTML `Example Domain`
-4. HTML de httpbin.org (fetch por TLS del lado origen)
+4. HTML `Example Domain` (origen HTTPS)
 
 Repetir cada uno → segundo intento más rápido (`served ... from disk HIT` en logs).
 
@@ -228,31 +288,39 @@ Repetir cada uno → segundo intento más rápido (`served ... from disk HIT` en
 **Qué:** el caché termina TLS del lado cliente (HTTPS al puerto 8443).
 **Cómo:**
 ```bash
-curl -sS -k -H "Host: <dominio>" -H "x-api-key: $KEY" \
-  -o /dev/null -w "[%{http_code}]\n" https://<ZC>:8443/
+curl -sS -k -H "Host: apache.local" -H "x-api-key: $KEY" \
+  -o /dev/null -w "[%{http_code}]\n" https://localhost:18443/
 ```
-**Esperado:** `200` (handshake TLS contra el cert del caché).
+**Esperado:** `200` (handshake TLS contra el cert self-signed del caché; `-k`
+acepta el cert). El caso 4 de §4.3 ya combina SSL termination (cliente→caché
+HTTPS) con origen HTTPS.
 
 ### 4.5 Cuota por dominio + eviction (los 5 algoritmos)
 
-**Qué:** cuando el bucket de una URL supera `max_size_mb`, evicta según su
-política. Demostrar con una regla de cuota chica.
+**Evidencia primaria (determinística):** las 5 políticas están cubiertas por
+pruebas unitarias — correr y mostrar:
+```bash
+cd P2/zonal_cache && cargo test policy -- --test-threads=1
+```
+**Esperado:** verde para `lru`, `lfu`, `fifo`, `mru`, `random` + el dispatch por
+nombre. Cada test verifica que la víctima de eviction es la correcta según la
+política.
 
-**Cómo:**
-1. Configurar (en el UI) una regla de URL con `max_size_mb` pequeño (ej. 1 MB)
-   y una política (`LRU`/`LFU`/`FIFO`/`MRU`/`Random`).
-2. Pedir varios archivos distintos hasta superar la cuota:
+**Demo live (opcional):** requiere un origen que sirva **varios recursos
+distintos y de tamaño** (los orígenes de prueba actuales sirven un solo
+recurso, así que no llenan el bucket). Con un origen así (ej. un Apache con
+varios archivos, o `https://httpbin.org/bytes/N`):
+1. Crear una regla de URL con `max_size_mb` pequeño (ej. 1) y una política.
+2. Pedir varios recursos distintos hasta superar la cuota:
    ```bash
-   for p in a b c d e f; do
+   for p in 1 2 3 4 5 6; do
      curl -sS -H "Host: <dominio>" -H "x-api-key: $KEY" \
-       http://<ZC>:8080/$p > /dev/null
+       http://localhost:18080/bytes/300000 > /dev/null
    done
    kubectl logs -l app=zonal-cache | grep -iE "evict|bucket"
    ```
-**Esperado:** logs de eviction; el archivo expulsado coincide con la política
-configurada (p. ej. con `LRU`, el menos usado recientemente). Repetir cambiando
-la política de la regla para mostrar las 5. Los 5 algoritmos también están
-cubiertos por pruebas unitarias (§2).
+**Esperado:** logs de eviction; la víctima coincide con la política. Cambiar la
+política de la regla y repetir para mostrar las 5.
 
 **Qué:** TTL — una entrada expirada se trata como MISS.
 **Cómo:** con una regla `ttl_secs` bajo (ej. 10), pedir, esperar > TTL, volver a pedir.
@@ -295,19 +363,25 @@ max_size_mb, auth).
 
 ## 6. REST API Java (4 verbos) + Apache (parte del 5%)
 
-**Qué:** el API Java implementa GET/POST/PUT/DELETE.
-**Cómo (directo al Service o al contenedor):**
+**Setup (kind):** exponer ambos con port-forward (en otra terminal):
 ```bash
-curl -sS -X GET    http://<JAVA>:8080/api/resource
-curl -sS -X POST   http://<JAVA>:8080/api/resource -w " [%{http_code}]\n"
-curl -sS -X PUT    http://<JAVA>:8080/api/resource
-curl -sS -X DELETE http://<JAVA>:8080/api/resource
+kubectl port-forward svc/simple-api 18082:8080 &
+kubectl port-forward svc/apache-httpd 18081:8081 &
+```
+
+**Qué:** el API Java implementa GET/POST/PUT/DELETE.
+**Cómo:**
+```bash
+curl -sS -X GET    http://localhost:18082/api/resource
+curl -sS -X POST   http://localhost:18082/api/resource -w " [%{http_code}]\n"
+curl -sS -X PUT    http://localhost:18082/api/resource
+curl -sS -X DELETE http://localhost:18082/api/resource
 ```
 **Esperado:** cada uno devuelve JSON con su `method` y mensaje; POST responde `201`.
 
 **Qué:** Apache sirve una página HTML.
-**Cómo:** `curl -sS http://<APACHE>:8081/`  (o `:80` interno)
-**Esperado:** HTML `It works!`.
+**Cómo:** `curl -sS http://localhost:18081/`
+**Esperado:** HTML `Hello from apache-httpd!`.
 
 ---
 
