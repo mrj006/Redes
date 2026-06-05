@@ -170,13 +170,22 @@ nslookup -port=$DNSPORT google.com $NODE
 **Esperado:** IPs reales de Google (vía 8.8.8.8).
 **Alternativa (dig):** `dig -p $DNSPORT @$NODE google.com A +short`. Log: `Forwarded ...`.
 
-**Qué:** consulta de otro tipo (TXT) → reenvío (demuestra el parseo del header).
+**Qué:** consulta de otro tipo (MX) → reenvío (demuestra el parseo del header
+y que reenvía cualquier tipo distinto de A/AAAA).
 **Cómo:**
 ```bash
-nslookup -type=TXT -port=$DNSPORT google.com $NODE
-# o: dig -p $DNSPORT @$NODE google.com TXT
+nslookup -type=MX -port=$DNSPORT google.com $NODE
+# o: dig -p $DNSPORT @$NODE google.com MX +short
 ```
-**Esperado:** respuesta TXT real reenviada del externo.
+**Esperado:** los MX reales de Google reenviados del externo.
+
+> Nota (limitación conocida): el interceptor escucha **solo UDP**. Una
+> respuesta que supere 512 bytes (ej. `TXT` de `google.com`) llega con el bit
+> TC (truncated) y el cliente reintenta en **TCP**, que el interceptor no
+> sirve → `connection refused`. Para la demo usar tipos con respuesta chica
+> (`A`, `AAAA`, `MX`, `NS`). El requisito de servidor **TCP** del enunciado lo
+> cumple el Zonal Cache (HTTP sobre TCP en Rust); el DNS Interceptor es el
+> servidor **UDP**.
 
 **Qué:** ver la decisión del interceptor en los logs.
 **Cómo:** `kubectl logs -l app=dns-interceptor --tail=20`
