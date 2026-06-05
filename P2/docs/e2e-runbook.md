@@ -345,9 +345,9 @@ kind create cluster --name redes-p2
 cd P2/redes-p2
 helm install redes-p2 .
 ```
-> Nota: `helm dep update` falla por un desajuste nombre-dir en dos subcharts
-> (`apache`/`apache-httpd`, `dns_interceptor`/`dns-interceptor`). No es
-> necesario: `helm install .` renderiza igual porque los subcharts son locales.
+> Nota: los directorios de los subcharts coinciden con el nombre del dep, así
+> que `helm dependency update .` corre sin error. Igual no es necesario para
+> instalar: `helm install .` renderiza directo (subcharts locales).
 
 ### 6.3 Verificar pods y servicios
 

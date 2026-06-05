@@ -874,10 +874,11 @@ en cada archivo `lru.rs`, `lfu.rs`, `fifo.rs`, `mru.rs`, `random.rs`.
     componente individual pasa sus tests, pero la coordinación entre
     DNS → Node API → Cache → orígenes es lo que cierra el sistema
     extremo-a-extremo y obliga a definir interfaces explícitas.
-11. **Naming consistente reduce fricción en merges.** El subchart `apache`
-    con chart name `apache-httpd` y dir `apache` muestra cómo divergencias
-    pequeñas rompen `helm dep update`. Acordar convenciones al inicio
-    habría evitado deuda.
+11. **Naming consistente evita fricción.** Dos subcharts tenían el directorio
+    distinto del nombre del chart (`apache`/`apache-httpd`,
+    `dns_interceptor`/`dns-interceptor`), lo que rompía `helm dep update`. Se
+    alinearon los directorios con el nombre del dep; ahora `helm dep update`
+    corre limpio. Lección: acordar convenciones de naming desde el inicio.
 12. **El plan de pruebas del PDF (4 orígenes distintos) es exhaustivo.**
     Cubre HTTP plano, HTTPS, cluster-interno y externo, exponiendo a la
     vez SSL termination, DNS resolution, proxy headers y persistencia.
@@ -895,7 +896,7 @@ descripción.
 
 | Problema | Causa | Solución |
 |---|---|---|
-| `helm dep update` falla con `directory charts/apache-httpd not found` (y/o `dns-interceptor`) | Inconsistencia entre dep name y nombre de directorio en dos subcharts: `charts/apache` (dep `apache-httpd`) y `charts/dns_interceptor` (dep `dns-interceptor`) | Renombrar los directorios para que coincidan con el dep, o ajustar los nombres en el `Chart.yaml`. `helm template .` / `helm install .` renderizan igual sin `helm dep update` |
+| `helm dep update` fallaba con `directory charts/<name> not found` | (RESUELTO) los directorios `charts/apache` y `charts/dns_interceptor` no coincidían con el dep (`apache-httpd`, `dns-interceptor`) | Se renombraron a `charts/apache-httpd` y `charts/dns-interceptor`; ahora `helm dep update` corre limpio |
 | Cache responde `503` al iniciar | Node API caído o no alcanzable | Verificar `NODE_API_BASE_URL` + conectividad. Cache devuelve config stale si la tiene en memoria |
 | Cache responde `panic` por rustls | Dos providers (ring + aws_lc_rs) instalados sin elegir uno | `main.rs` ya instala `ring` al boot — verificar que la línea esté presente |
 | Vercel devuelve `FirebaseError: Bucket name not specified` | Falta `FIREBASE_STORAGE_BUCKET` en env vars | Configurar en Vercel dashboard → Settings → Environment Variables |

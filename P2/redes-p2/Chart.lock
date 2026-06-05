@@ -1,0 +1,15 @@
+dependencies:
+- name: apache-httpd
+  repository: ""
+  version: 0.1.0
+- name: dns-interceptor
+  repository: ""
+  version: 0.1.0
+- name: simple-api
+  repository: ""
+  version: 0.1.0
+- name: zonal-cache
+  repository: ""
+  version: 0.1.0
+digest: sha256:9eba34f48d3e83b10091672ee9862b3b2dcdaccfef63d7512275155c81fbd782
+generated: "2026-06-05T16:44:36.971650248-06:00"

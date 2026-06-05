@@ -71,11 +71,10 @@ helm template redes-p2 . | grep -E "^kind:" | sort | uniq -c
 **Cómo:** `kubectl get svc`
 **Esperado:** un Service por componente con su IP/LoadBalancer.
 
-> Nota: `helm dep update` falla por un desajuste nombre-directorio en dos
-> subcharts (`apache`/`apache-httpd`, `dns_interceptor`/`dns-interceptor`). No
-> es necesario para instalar: `helm install .` renderiza igual porque los
-> subcharts son locales. Si el profesor lo pide, se corrige renombrando los
-> directorios para que coincidan con el dep del `Chart.yaml`.
+> Nota: los directorios de los 4 subcharts coinciden con el nombre del dep en
+> el `Chart.yaml`, así que `helm dependency update .` corre sin error. De todos
+> modos no es necesario para instalar (los subcharts son locales): `helm
+> install .` renderiza igual.
 
 ### 1.1 Ver qué pasa por detrás (logs en vivo)
 
