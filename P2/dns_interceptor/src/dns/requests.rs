@@ -47,6 +47,8 @@ pub async fn handle_dns_request(data: Vec<u8>, src: SocketAddr, socket: Arc<UdpS
         return socket.send_to(&res, src).await.map(|_| ());
     };
 
+    let chosen_cache = res.clone();
+
     // La IP del cache puede no matchear el tipo de query: nslookup manda A y
     // AAAA, y una IP IPv4 no entra en un record AAAA. Antes hacia
     // res.parse().unwrap() y paniqueaba en ese caso. Ahora:
@@ -68,7 +70,10 @@ pub async fn handle_dns_request(data: Vec<u8>, src: SocketAddr, socket: Arc<UdpS
     msg.set_message_type(MessageType::Response);
     let res = msg.to_vec()?;
 
-    log_info(format!("Query: {}, type: {}. Responded locally.", name.to_string(), query_type));
+    log_info(format!(
+        "Query: {}, type: {} from client {} -> cache {}. Responded locally.",
+        name.to_string(), query_type, ip, chosen_cache
+    ));
     socket.send_to(&res, src).await.map(|_| ())
 }
 
