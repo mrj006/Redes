@@ -77,6 +77,27 @@ helm template redes-p2 . | grep -E "^kind:" | sort | uniq -c
 > subcharts son locales. Si el profesor lo pide, se corrige renombrando los
 > directorios para que coincidan con el dep del `Chart.yaml`.
 
+### 1.1 Ver qué pasa por detrás (logs en vivo)
+
+**Qué:** seguir los logs de cada componente durante la demo para ver el
+comportamiento interno (resolución DNS, HIT/MISS del cache, auth, eviction).
+
+**Cómo:** abrir una terminal por componente y dejar el `-f` corriendo:
+```bash
+kubectl logs -f -l app=dns-interceptor    # interceptor: Responded locally / Forwarded
+kubectl logs -f -l app=zonal-cache        # cache: handle, origin fetch, HIT/MISS, evict
+kubectl logs -f -l app=simple-api         # Java REST API (Spring Boot)
+kubectl logs -f -l app=apache-httpd       # Apache
+```
+**Esperado (líneas clave que vas a ver al correr las pruebas):**
+- DNS: `Query: apache.local., type: A. Responded locally.` / `Forwarded ...`
+- Cache: `handle <dom> <path>` → `origin fetch <url>` → `200 — served N bytes from origin` (MISS) o `served N bytes from disk HIT` (HIT)
+- Cache auth: `401 — auth rejected` / `302 — redirect to login`
+
+> Tip para la cita: poné la terminal de logs del Zonal Cache y la del DNS
+> visibles al lado de la de los `curl`/`nslookup`, así el profesor ve la
+> causa-efecto en tiempo real.
+
 ---
 
 ## 2. Pruebas unitarias (GATE — nota 0 si faltan)
@@ -126,28 +147,34 @@ echo "$NODE  $DNSPORT"     # ej. 172.18.0.2  30436
 ```
 **Esperado:** una IP (ej. `172.18.0.2`) y un puerto (ej. `30436`).
 
+> El enunciado (§6) recomienda **nslookup** para interactuar con el DNS
+> Interceptor, así que es la herramienta principal acá. `dig` se incluye como
+> alternativa (útil para tipos puntuales como TXT con `+short`).
+
 **Qué:** consulta de un dominio gestionado → responde con la IP del caché por
 geolocalización (no reenvía).
-**Cómo:**
+**Cómo (nslookup, recomendado):**
 ```bash
-dig -p $DNSPORT @$NODE apache.local A +short
-dig -p $DNSPORT @$NODE wiki-test.local A +short
 nslookup -port=$DNSPORT apache.local $NODE
+nslookup -port=$DNSPORT wiki-test.local $NODE
 ```
-**Esperado:** la IP del caché (la de la `geo_zone` del país asignado/cercano,
-ej. `172.18.0.2`). Log del pod: `Responded locally.`
+**Esperado:** `Address: 172.18.0.2` (la IP del caché de la `geo_zone` del país
+asignado/cercano), sin timeouts. Log del pod: `Responded locally.`
+**Alternativa (dig):** `dig -p $DNSPORT @$NODE apache.local A +short` → `172.18.0.2`.
 
 **Qué:** consulta NO gestionada → reenvía al DNS externo (RFC: paquete válido).
-**Cómo:**
+**Cómo (nslookup):**
 ```bash
-dig -p $DNSPORT @$NODE google.com A +short
+nslookup -port=$DNSPORT google.com $NODE
 ```
-**Esperado:** IPs reales de Google (vía 8.8.8.8). Log: `Forwarded ...`.
+**Esperado:** IPs reales de Google (vía 8.8.8.8).
+**Alternativa (dig):** `dig -p $DNSPORT @$NODE google.com A +short`. Log: `Forwarded ...`.
 
-**Qué:** consulta de tipo no soportado → reenvío (demuestra el parseo del header).
+**Qué:** consulta de otro tipo (TXT) → reenvío (demuestra el parseo del header).
 **Cómo:**
 ```bash
-dig -p $DNSPORT @$NODE google.com TXT
+nslookup -type=TXT -port=$DNSPORT google.com $NODE
+# o: dig -p $DNSPORT @$NODE google.com TXT
 ```
 **Esperado:** respuesta TXT real reenviada del externo.
 
