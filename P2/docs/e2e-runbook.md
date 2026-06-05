@@ -84,7 +84,7 @@ integración por su naturaleza de red UDP; ver sección 5.)
 
 ```bash
 cd P2/simple_api
-docker build -t mrj006/redes-p2-simple-api:1.0.0 .
+docker build -t raulsanabria/redes-p2-simple-api:1.0.0 .
 ```
 Esperado: build exitoso (Maven empaqueta dentro de la imagen; no requiere
 Java/Maven local).
@@ -328,13 +328,13 @@ Apache) que no se alcanzan desde la laptop.
 ```bash
 # Zonal Cache
 cd P2/zonal_cache
-docker build -t mrj006/redes-p2-zonal-cache:1.0.0 . && docker push mrj006/redes-p2-zonal-cache:1.0.0
+docker build -t raulsanabria/redes-p2-zonal-cache:1.0.0 . && docker push raulsanabria/redes-p2-zonal-cache:1.0.0
 # DNS Interceptor
 cd ../dns_interceptor
-docker build -t mrj006/redes-p2-dns-interceptor:1.0.0 . && docker push mrj006/redes-p2-dns-interceptor:1.0.0
+docker build -t raulsanabria/redes-p2-dns-interceptor:1.0.0 . && docker push raulsanabria/redes-p2-dns-interceptor:1.0.0
 # Java simple-api
 cd ../simple_api
-docker build -t mrj006/redes-p2-simple-api:1.0.0 . && docker push mrj006/redes-p2-simple-api:1.0.0
+docker build -t raulsanabria/redes-p2-simple-api:1.0.0 . && docker push raulsanabria/redes-p2-simple-api:1.0.0
 ```
 (Apache usa la imagen pública `httpd:alpine`, no requiere build.)
 
@@ -418,8 +418,8 @@ Auth y caché validados local: api-key OK (200), key inválida (401), sin creds
 ```bash
 # 1. levantar los orígenes como contenedores
 docker run -d -p 8081:80   --name e2e-apache httpd:alpine
-docker build -t mrj006/redes-p2-simple-api:1.0.0 P2/simple_api
-docker run -d -p 8082:8080 --name e2e-java mrj006/redes-p2-simple-api:1.0.0
+docker build -t raulsanabria/redes-p2-simple-api:1.0.0 P2/simple_api
+docker run -d -p 8082:8080 --name e2e-java raulsanabria/redes-p2-simple-api:1.0.0
 
 # 2. crear (vía Node API, con un JWT de UI) dos dominios con reglas:
 #    apache-e2e -> pattern http://localhost:8081/*  (extensions ["html"])

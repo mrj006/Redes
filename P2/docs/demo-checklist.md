@@ -54,6 +54,11 @@ kubectl get pods
 `simple-api`, `zonal-cache`. Ningún valor quemado: las env vars salen del
 `values.yaml` del umbrella.
 
+> Las imágenes son **públicas** en Docker Hub (`raulsanabria/redes-p2-*:1.0.0`)
+> y Apache usa `httpd:alpine`. `helm install` las baja del registry: **no hay
+> que construir nada** ni `kind load`. Corre tal cual en cualquier máquina con
+> un clúster y `helm`.
+
 **Qué:** confirmar que el render del chart es válido (sin instalar).
 **Cómo:**
 ```bash

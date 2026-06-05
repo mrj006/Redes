@@ -535,7 +535,7 @@ API real.
 
 **Ubicación:** `P2/simple_api/`
 **Stack:** Spring Boot 3.3 + `spring-boot-starter-web` + Maven, Java 21
-**Despliegue:** Kubernetes vía Helm (subchart `simple-api`, imagen `mrj006/redes-p2-simple-api:1.0.0`)
+**Despliegue:** Kubernetes vía Helm (subchart `simple-api`, imagen `raulsanabria/redes-p2-simple-api:1.0.0`)
 
 #### Responsabilidades
 
@@ -638,18 +638,18 @@ así el HTML refleja el nombre del release.
 ```bash
 # Zonal Cache
 cd P2/zonal_cache
-docker build -t mrj006/redes-p2-zonal-cache:1.0.0 .
-docker push mrj006/redes-p2-zonal-cache:1.0.0
+docker build -t raulsanabria/redes-p2-zonal-cache:1.0.0 .
+docker push raulsanabria/redes-p2-zonal-cache:1.0.0
 
 # DNS Interceptor
 cd ../dns_interceptor
-docker build -t mrj006/redes-p2-dns-interceptor:1.0.0 .
-docker push mrj006/redes-p2-dns-interceptor:1.0.0
+docker build -t raulsanabria/redes-p2-dns-interceptor:1.0.0 .
+docker push raulsanabria/redes-p2-dns-interceptor:1.0.0
 
 # Java REST API (simple-api)
 cd ../simple_api
-docker build -t mrj006/redes-p2-simple-api:1.0.0 .
-docker push mrj006/redes-p2-simple-api:1.0.0
+docker build -t raulsanabria/redes-p2-simple-api:1.0.0 .
+docker push raulsanabria/redes-p2-simple-api:1.0.0
 ```
 
 Apache usa la imagen pública `httpd:alpine` (no requiere build).
@@ -856,7 +856,7 @@ Mínimo 10 según rúbrica.
     fines de demo, esto evita acoplar el build de la imagen al sistema
     de archivos local del operador y mantiene el pipeline reproducible.
 12. **Estandarizar el naming de imágenes Docker.** El convenio
-    `mrj006/redes-p2-<servicio>:1.0.0` aclara propiedad, proyecto y versión;
+    `raulsanabria/redes-p2-<servicio>:1.0.0` aclara propiedad, proyecto y versión;
     facilita las búsquedas en Docker Hub y los rollbacks.
 
 ---
