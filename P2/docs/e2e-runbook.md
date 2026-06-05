@@ -398,12 +398,44 @@ kind delete cluster --name redes-p2
 
 ## 7. Checklist final de los 4 orígenes
 
-| # | Origen | Cómo se prueba | Estado de referencia |
+Los cuatro orígenes fueron validados a través del caché (MISS desde el origen +
+HIT desde disco). Java y Apache se pueden probar sin clúster levantándolos como
+contenedores Docker locales y apuntando una regla de URL a `http://localhost:<puerto>/*`
+(ver §7.1); en el clúster se usan los hostnames internos (§6.4).
+
+| # | Origen | Cómo se prueba | Estado |
 |---|---|---|---|
-| 1 | Java REST API | §6.4 (cluster) | requiere clúster |
-| 2 | Apache | §6.4 (cluster) | requiere clúster |
-| 3 | HTTP externo (example.com) | §3.3–3.4 (local) o §6.4 | validado local |
-| 4 | HTTPS externo (httpbin.org) | §3.8 (local) o §6.4 | validado local |
+| 1 | Java REST API (`/api/resource`) | §7.1 (contenedor local) o §6.4 (clúster) | ✅ validado |
+| 2 | Apache (`It works!`) | §7.1 (contenedor local) o §6.4 (clúster) | ✅ validado |
+| 3 | HTTP externo (example.com) | §3.3–3.4 (local) o §6.4 | ✅ validado |
+| 4 | HTTPS externo (httpbin.org) | §3.8 (local) o §6.4 | ✅ validado |
 
 Auth y caché validados local: api-key OK (200), key inválida (401), sin creds
 (302), SSL termination (200 en 8443), HIT/MISS con persistencia en disco.
+
+### 7.1 Java + Apache vía contenedores locales (sin clúster)
+
+```bash
+# 1. levantar los orígenes como contenedores
+docker run -d -p 8081:80   --name e2e-apache httpd:alpine
+docker build -t mrj006/redes-p2-simple-api:1.0.0 P2/simple_api
+docker run -d -p 8082:8080 --name e2e-java mrj006/redes-p2-simple-api:1.0.0
+
+# 2. crear (vía Node API, con un JWT de UI) dos dominios con reglas:
+#    apache-e2e -> pattern http://localhost:8081/*  (extensions ["html"])
+#    java-e2e   -> pattern http://localhost:8082/*  (extensions ["json"])
+#    y una api key autorizada para ambos dominios.
+
+# 3. correr el caché con NODE_API_KEY = esa api key (debe estar autorizada
+#    para los dominios servidos), luego:
+KEY=<api-key>
+curl -sS -H "Host: apache-e2e" -H "x-api-key: $KEY" http://localhost:8080/            # It works!
+curl -sS -H "Host: java-e2e"   -H "x-api-key: $KEY" http://localhost:8080/api/resource # JSON
+
+# 4. limpieza: borrar dominios/keys de prueba y los contenedores
+docker rm -f e2e-apache e2e-java
+```
+
+Resultado verificado: ambos devuelven `200` en MISS (fetch del contenedor) y
+`200` más rápido en HIT (desde disco; el JSON de Java mantiene el mismo
+`timestamp`, confirmando que se sirvió de caché y no se re-pidió).
