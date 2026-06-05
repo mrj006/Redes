@@ -24,7 +24,7 @@ zonal-cache:
   # coherencia. Para produccion deberia migrarse a un Secret de K8s.
   env:
     NODE_API_BASE_URL: "https://p2-api-nodejs.vercel.app"
-    NODE_API_KEY: "sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849"
+    NODE_API_KEY: "sk_wiki-test-_f42b4edd478440da95fb7bcc3e4f0931"
     CONFIG_TTL_SECS: "60"
     CACHE_ROOT_PATH: "/var/cache/zonal"
     ZONE_NAME: "CR"

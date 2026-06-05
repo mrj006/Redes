@@ -8,7 +8,7 @@ image:
   pullPolicy: Always
 
 env:
-  DNS_API: "http://backend:8080"
+  DNS_API: "https://p2-api-nodejs.vercel.app"
   DNS_EXISTS_ENDPOINT: "/api/exists"
   IP_COUNTRY_ENDPOINT: "/api/ip2country"
   PORT: "8053"
