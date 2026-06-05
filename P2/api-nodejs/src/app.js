@@ -19,6 +19,7 @@ const cacheRoutes = require('./routes/cache');
 const geoZonesRoutes = require('./routes/geoZones');
 const geoRoutes = require('./routes/geo');
 const dnsCompatRoutes = require('./routes/dnsCompat');
+const ip2cityRoutes = require('./routes/ip2city');
 
 const app = express();
 
@@ -33,6 +34,7 @@ app.use('/api/cache', cacheRoutes);
 app.use('/api/geo', geoZonesRoutes);
 app.use('/api/geo', geoRoutes);
 app.use('/api', dnsCompatRoutes);
+app.use('/api/ip2city', ip2cityRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
