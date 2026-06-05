@@ -47,16 +47,24 @@ pub async fn handle_dns_request(data: Vec<u8>, src: SocketAddr, socket: Arc<UdpS
         return socket.send_to(&res, src).await.map(|_| ());
     };
 
-    // Due to the previous logic, this match will handle only A or AAAA records
-    let res = match query_type.as_str() {
-        "A" => trust_dns_proto::rr::RData::A(res.parse().unwrap()),
-        _ => trust_dns_proto::rr::RData::AAAA(res.parse().unwrap()),
+    // La IP del cache puede no matchear el tipo de query: nslookup manda A y
+    // AAAA, y una IP IPv4 no entra en un record AAAA. Antes hacia
+    // res.parse().unwrap() y paniqueaba en ese caso. Ahora:
+    //   - si la IP parsea al tipo pedido -> se agrega el answer
+    //   - si no (ej. cache IPv4 con query AAAA) -> NOERROR sin answer
+    //     (el dominio existe pero no tiene ese tipo de record; el cliente
+    //      cae al A). Nunca paniquea ni reenvia un dominio gestionado.
+    let rdata = match query_type.as_str() {
+        "A" => res.parse().ok().map(trust_dns_proto::rr::RData::A),
+        _ => res.parse().ok().map(trust_dns_proto::rr::RData::AAAA),
     };
 
-    let ttl: u32 = get_env("TTL")?.parse().unwrap_or(300);
-    let record = trust_dns_proto::rr::Record::from_rdata(name.clone(), ttl, res);
+    if let Some(rdata) = rdata {
+        let ttl: u32 = get_env("TTL")?.parse().unwrap_or(300);
+        let record = trust_dns_proto::rr::Record::from_rdata(name.clone(), ttl, rdata);
+        msg.add_answer(record);
+    }
 
-    msg.add_answer(record);
     msg.set_message_type(MessageType::Response);
     let res = msg.to_vec()?;
 
