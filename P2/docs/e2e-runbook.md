@@ -291,6 +291,31 @@ Esperado: respuesta real de Google vía 8.8.8.8. Log: `Forwarded ...`.
 > y el interceptor reenvía al externo. Para la demo, cargar en `geo_zones`
 > `cache_url` con IPs (ej. `http://<IP-del-LB>:8080`).
 
+### 5.4 Resultado verificado (e2e en vivo contra el Node API en producción)
+
+Con una `geo_zone` `CR` → `cache_url: http://127.0.0.1:8080` cargada:
+
+```
+dig -p 8053 @127.0.0.1 wiki-test.local A +short   →  127.0.0.1   (Responded locally)
+dig -p 8053 @127.0.0.1 google.com A +short        →  142.251.x.x (forward a 8.8.8.8)
+dig -p 8053 @127.0.0.1 cloudflare.com A +short    →  104.16.x.x  (forward a 8.8.8.8)
+```
+
+Cadena probada: `nslookup → DNS Interceptor → GET /api/exists ({"CR":"127.0.0.1"})
++ GET /api/ip2country → record A → 127.0.0.1`.
+
+> **Fix aplicado al forward (canónico para `p2-dns`):** `forward_dns_request`
+> ataba el socket de salida a `127.0.0.1:0`, que no alcanza un resolver
+> externo (el reenvío a 8.8.8.8 quedaba colgado). Corrección segura:
+> ```rust
+> let socket = UdpSocket::bind("0.0.0.0:0").await?;  // interfaz de egreso real
+> socket.connect(remote_dns).await?;                 // el kernel filtra por peer
+> socket.send(&data).await?;                          // (anti-spoofing de respuestas)
+> let amt = socket.recv(&mut buf).await?;
+> ```
+> El `connect()` restringe los datagramas recibidos al resolver, bloqueando
+> respuestas DNS spoofeadas de otras fuentes.
+
 ---
 
 ## 6. Despliegue completo en Kubernetes (kind)

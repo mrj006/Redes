@@ -67,11 +67,16 @@ pub async fn handle_dns_request(data: Vec<u8>, src: SocketAddr, socket: Arc<UdpS
 async fn forward_dns_request(data: Vec<u8>) -> io::Result<Vec<u8>> {
     let remote_dns = get_env("REMOTE_DNS_SERVER")?;
     let remote_dns: SocketAddr = format!("{}", remote_dns).parse().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-    let socket = UdpSocket::bind("127.0.0.1:0").await?;
-    
-    socket.send_to(&data, remote_dns).await?;
-    
+    // Bind a 0.0.0.0 (no loopback) para que el kernel elija la interfaz de
+    // egreso real; con 127.0.0.1 el socket no alcanza un resolver externo.
+    let socket = UdpSocket::bind("0.0.0.0:0").await?;
+
+    // connect() fija el peer: el kernel descarta cualquier datagrama que no
+    // venga de remote_dns, bloqueando respuestas DNS spoofeadas off-path.
+    socket.connect(remote_dns).await?;
+    socket.send(&data).await?;
+
     let mut buf = [0; 1024];
-    let (amt, _) = socket.recv_from(&mut buf).await?;
+    let amt = socket.recv(&mut buf).await?;
     Ok(buf[..amt].to_vec())
 }
