@@ -7,7 +7,7 @@ nameOverride: ""
 replicaCount: 1
 
 image:
-  repository: mrj006/redes-p2-zonal-cache
+  repository: raulsanabria/redes-p2-zonal-cache
   tag: "1.0.0"
   pullPolicy: IfNotPresent
 
