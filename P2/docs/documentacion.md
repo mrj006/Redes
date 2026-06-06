@@ -3,6 +3,18 @@
 **Curso:** Redes (IC 7602) — Primer Semestre 2026
 **Escuela de Ingeniería en Computación — Tecnológico de Costa Rica**
 
+
+---
+
+| Integrante | Carné |
+| --- | --- |
+| _Israel Antonio Herrera Campos_ | _2017080060_ |
+| _Kendall Josué Piedra Navarro_ | _2023164712_ |
+| _Raúl Sanabria Marroquín_ | _2020182835_ |
+| _Jose Pablo Sequeira Chacón_ | _2019380131_ |
+
+**Fecha:** Junio 2026
+
 ---
 
 ## Tabla de Contenidos
@@ -40,54 +52,55 @@ transporte mediante una arquitectura que combina UDP (DNS), TCP (HTTP/S),
 TLS termination, autenticación dual (API key vs sesión) y persistencia
 en disco con algoritmos clásicos de reemplazo.
 
-**Valor del proyecto:** 20% de la nota final del curso.
 
 ---
 
 ## 2. Arquitectura
 
-```
-                        ┌──────────────┐
-            Cloud       │   Firebase   │
-                        │  (Firestore  │
-                        │   + Storage) │
-                        └──────┬───────┘
-                               │
-                       ┌───────┴────────┐
-                       │  Node.js API   │  ← Vercel (auto-deploy)
-                       │   (Express)    │
-                       └──┬──────────┬──┘
-                          │          │
-                  HTTPS   │          │  HTTPS
-                          │          │
-              ┌───────────▼──┐   ┌───▼──────────────┐
-              │   UI (Vite)  │   │  Zonal Caches    │
-              │   (Vercel)   │   │  (Rust, K8s)     │
-              └──────────────┘   └────┬─────────────┘
-                                      │
-                                      │  HTTP/HTTPS
-                                      │
-              ┌──────────┐    ┌───────▼───────┐    ┌──────────┐
-              │  Apache  │◄───┤    Origen     ├───►│  Java    │
-              │  Server  │    │   (varios)    │    │ REST API │
-              │  (K8s)   │    └───────┬───────┘    │  (K8s)   │
-              └──────────┘            │            └──────────┘
-                                      │
-                              ┌───────▼───────┐
-                              │ Sitios extern │
-                              │  HTTP / HTTPS │
-                              └───────────────┘
 
-                  ┌──────────────────────────────┐
-        Cliente   │    DNS Interceptor (UDP)     │
-        ────────►│    (Rust, K8s)               │
-        nslookup  └──────────────┬───────────────┘
-                                 │
-                  ┌──────────────▼───────────────┐
-                  │  Consulta /api/geo/:ip       │
-                  │  →  pais  →  Zonal Cache IP  │
-                  └──────────────────────────────┘
-```
+``` mermaid
+flowchart TB
+    subgraph cloud["Cloud"]
+        firebase[("Firebase\nFirestore + Storage")]
+    end
+
+    subgraph vercel_api["Vercel · auto-deploy"]
+        nodeapi["Node.js API\nExpress"]
+    end
+
+    firebase --> nodeapi
+
+    subgraph vercel_ui["Vercel"]
+        ui["UI\nVite"]
+    end
+
+    subgraph k8s_caches["Kubernetes"]
+        zc["Zonal Caches\nRust"]
+    end
+
+    nodeapi -->|HTTPS| ui
+    nodeapi -->|HTTPS| zc
+
+    subgraph k8s_core["Kubernetes"]
+        origen["Origen\nvarios instancias"]
+        apache["Apache Server"]
+        javaapi["Java REST API"]
+        ext[("Sitios externos\nHTTP / HTTPS")]
+    end
+
+    zc -->|HTTP/HTTPS| origen
+    origen --> apache
+    origen --> javaapi
+    origen --> ext
+
+    subgraph cliente["Cliente"]
+        dns["DNS Interceptor\nRust · Kubernetes · UDP"]
+        geo["/api/geo/:ip\nIP → país → IP Zonal Cache"]
+    end
+
+    client(["nslookup"]) --> dns
+    dns --> geo
+  ```
 
 **Flujo de una petición típica:**
 
@@ -112,14 +125,7 @@ en disco con algoritmos clásicos de reemplazo.
 12. Si MISS → fetch al origen (Apache, Java API, sitio externo), almacena, sirve.
 13. Si excede `max_size_mb` del bucket, aplica política de reemplazo (LRU/LFU/FIFO/MRU/Random).
 
-> **Nota de integración:** el DNS Interceptor consume `/api/exists` e
-> `/api/ip2country` del Node.js API. El Node.js API de este repositorio expone
-> `/api/geo/:ip` (lookup IP → país) y `/api/geo/zones` (zonas país → cache). Los
-> nombres de endpoint deben alinearse antes del despliegue end-to-end: o el
-> Interceptor apunta a `/api/geo/...` vía sus variables `DNS_EXISTS_ENDPOINT` /
-> `IP_COUNTRY_ENDPOINT`, o el Node.js API agrega alias `/api/exists` y
-> `/api/ip2country`. Ambos endpoints son configurables por variable de entorno
-> en el Interceptor, así que la conciliación no requiere recompilar.
+> **Nota de integración:** el DNS Interceptor consume /api/exists e /api/ip2country del Node.js API. El Node.js API de este repositorio expone /api/geo/:ip (lookup IP → país) y /api/geo/zones (zonas país → cache). Los nombres de endpoint deben alinearse antes del despliegue end-to-end: o el Interceptor apunta a /api/geo/... vía sus variables DNS_EXISTS_ENDPOINT  IP_COUNTRY_ENDPOINT, o el Node.js API agrega alias /api/exists y /api/ip2country. Ambos endpoints son configurables por variable de entorno en el Interceptor, así que la conciliación no requiere recompilar.
 
 #### Diagrama de arquitectura
 
@@ -274,32 +280,43 @@ P2/zonal_cache/
 
 #### Lógica de resolución
 
-```
-Paquete UDP entrante
-  │
-  ├─ Parse con trust-dns-proto → Message
-  │
-  ├─ ¿QR=0, OPCODE=0, tipo ∈ {A, AAAA}?
-  │     NO → forward a REMOTE_DNS_SERVER, devolver respuesta
-  │     SÍ ↓
-  │
-  ├─ GET {DNS_API}{DNS_EXISTS_ENDPOINT}?name=<dominio>
-  │     → HashMap { código_país: ip_cache }
-  │     (si falla la llamada → forward al DNS externo)
-  │
-  ├─ GET {DNS_API}{IP_COUNTRY_ENDPOINT}?ip=<ip-cliente>
-  │     → { "response": "<código_país>" }
-  │     (si falla → selección aleatoria entre las IPs disponibles)
-  │
-  ├─ Selección del cache:
-  │     1. match exacto del país del cliente → usa esa IP
-  │     2. sin match → país más cercano por distancia haversine
-  │     3. IP no geolocalizable o empate → IP aleatoria
-  │
-  └─ Construye record A/AAAA (TTL = env TTL), set MessageType::Response,
-     serializa con to_vec(), envía al cliente
-```
 
+
+``` mermaid
+flowchart TD
+    A(["Paquete UDP entrante"])
+    A --> B["Parse con trust-dns-proto\n→ Message"]
+    B --> C{"¿QR=0, OPCODE=0,\ntipo ∈ A o AAAA?"}
+
+    C -->|No| D["Forward a REMOTE_DNS_SERVER\n→ devolver respuesta"]
+
+    C -->|Sí| E
+
+    subgraph api_calls["Llamadas a la API"]
+        E["GET DNS_EXISTS_ENDPOINT\n?name=dominio\n→ HashMap { código_país: ip_cache }"]
+        F["GET IP_COUNTRY_ENDPOINT\n?ip=ip-cliente\n→ { response: código_país }"]
+        E -->|OK| F
+        E -->|Falla| rand["Selección aleatoria\nentre IPs disponibles"]
+        F -->|Falla| rand
+    end
+
+    subgraph seleccion["Selección del cache"]
+        H{"Match de país"}
+        H -->|"Exacto"| I["IP del país del cliente"]
+        H -->|"Sin match"| J["País más cercano\nhaversine"]
+        H -->|"No geolocalizable\no empate"| rand
+    end
+
+    F -->|OK| H
+    I --> K
+    J --> K
+    rand --> K
+
+    subgraph respuesta["Construcción de respuesta"]
+        K["Record A/AAAA · TTL = env TTL\nMessageType::Response"]
+        K --> L["Serializa con to_vec()\n→ envía al cliente"]
+    end
+```
 La selección del cache más cercano usa `keshvar` para obtener lat/long de cada
 país y `rapidgeo-distance::haversine` para minimizar la distancia geodésica
 entre el país del cliente y los países con cache disponible.
@@ -617,8 +634,8 @@ así el HTML refleja el nombre del release.
 | Herramienta | Versión recomendada | Uso |
 |---|---|---|
 | Docker | 20+ | Build de imágenes |
-| `kubectl` | 1.28+ | Cliente K8s |
-| `helm` | 3.x | Gestión de releases |
+| kubectl | 1.28+ | Cliente K8s |
+| helm | 3.x | Gestión de releases |
 | Clúster K8s | kind / k3d / minikube / cloud | Target de despliegue |
 
 ### 4.2 Build y push de imágenes
