@@ -9,6 +9,7 @@
 require('dotenv').config();
 
 const express = require('express');
+const cors = require('cors');
 
 const authRoutes = require('./routes/auth');
 const domainsRoutes = require('./routes/domains');
@@ -23,6 +24,9 @@ const ip2cityRoutes = require('./routes/ip2city');
 
 const app = express();
 
+// CORS abierto: el UI (otro origen en Vercel) y las cachés llaman al API
+// desde el browser/servicios. Para producción real se restringiría el origin.
+app.use(cors());
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
