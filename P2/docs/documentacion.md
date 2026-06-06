@@ -696,7 +696,7 @@ entorno se configuran en Vercel dashboard → Settings → Environment Variables
 
 ## 5. Pruebas
 
-Esta sección documenta las **15 pruebas** que verifican cada componente del sistema. Las pruebas unitarias de código (P1–P4) se ejecutan directamente con las herramientas del lenguaje; las de integración (P5–P15) validan el comportamiento observable del sistema en ejecución.
+Esta sección documenta las **32 pruebas** que verifican cada componente del sistema. Las pruebas unitarias de código (P1–P4) se ejecutan directamente con las herramientas del lenguaje; las de integración (P5–P15) validan el comportamiento observable del sistema en ejecución.
 
 Convención de nombres de capturas: `imgs/test-pNN-descripcion.png`.
 
@@ -1172,6 +1172,401 @@ curl -sS -w "\n[HTTP %{http_code}]\n" https://httpbin.org/
 helm uninstall redes-p2
 kind delete cluster --name redes-p2
 ```
+
+### Configuración previa para pruebas de UI (P16–P39)
+
+Antes de correr las pruebas P16–P39, el mock server y la UI deben estar corriendo localmente:
+
+```bash
+# Terminal 1 — mock server
+cd P2/ui
+npm install --save-dev express cors   # solo la primera vez
+node mock-server.cjs
+```
+
+Log de inicio esperado:
+```
+Mock server corriendo en http://localhost:3000
+```
+
+```bash
+# Terminal 2 — UI
+cd P2/ui
+npm run dev
+```
+
+Log de inicio esperado:
+```
+  VITE vX.X.X  ready in XXX ms
+  ➜  Local:   http://localhost:5173/
+```
+
+Abrir `http://localhost:5173` en el navegador. Dejar ambas terminales corriendo durante todas las pruebas de UI.
+
+---
+
+### P16 — UI: Login
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI (`P2/ui/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Mock server y UI corriendo (ver configuración previa) |
+
+**Pasos:**
+1. Abrir `http://localhost:5173/login`
+2. Ingresar cualquier usuario y contraseña (el mock acepta cualquier combinación)
+3. Hacer clic en el botón "Iniciar sesión"
+
+**Resultado esperado:** La UI redirige a `http://localhost:5173/` y muestra el sidebar con las opciones de navegación (Dashboard, Dominios, Usuarios, API Keys, Zonas Geo).
+
+**Captura:**
+![alt text](image.png)
+![alt text](image-1.png)
+---
+
+### P17 — UI: Persistencia de sesión al recargar
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `AuthContext.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Sesión activa (P16 completado) |
+
+**Pasos:**
+1. Con sesión activa, presionar **F5** (o Ctrl+R) en el navegador
+
+**Resultado esperado:** La UI permanece en el dashboard sin redirigir al login. El token persiste en `localStorage` bajo la clave `proxy_cache_token` y el estado inicial de `AuthContext` lo evalúa correctamente.
+
+**Captura:**
+
+N/A
+
+---
+
+### P18 — UI: Logout
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `AuthContext.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Sesión activa |
+
+**Pasos:**
+1. Hacer clic en el botón de cerrar sesión (esquina superior derecha del header)
+
+**Resultado esperado:** La UI redirige a `/login` y el token es eliminado del `localStorage`.
+
+**Captura:**
+![alt text](image-2.png)
+
+---
+
+
+### P19 — UI: Listar dominios
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `DomainsPage.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Sesión activa |
+
+**Pasos:**
+1. Hacer clic en **Dominios** en el sidebar
+
+**Resultado esperado:** Tabla con dos dominios precargados del mock: `ejemplo.com` (Verificado, 100 MB) y `prueba.tec.ac.cr` (Pendiente, 50 MB). El header muestra "2 dominios registrados".
+
+**Captura:**
+
+![alt text](image-3.png)
+
+---
+
+### P20 — UI: Crear dominio y TXT record
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `DomainForm.jsx`, `DomainCard.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | En la página de Dominios |
+
+**Pasos:**
+1. Hacer clic en **"+ Nuevo dominio"**
+2. Ingresar nombre: `test.com` y tamaño máximo: `50`
+3. Hacer clic en guardar
+4. En el modal de confirmación, hacer clic en el ícono de copiar junto al registro TXT
+
+**Resultado esperado:** Aparece modal " Dominio creado — Configura tu Registro TXT" con el valor `proxy-verify=XXXXXXX`. Al hacer clic en copiar, el ícono cambia a ✓ por 2 segundos. El nuevo dominio aparece en la tabla con estado "Pendiente".
+
+**Captura:**
+
+![alt text](image-4.png)
+
+---
+
+### P21 — UI: Verificar dominio
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `VerifyDomainModal.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Dominio `test.com` creado (P21) |
+
+**Pasos:**
+1. En la fila de `test.com`, hacer clic en el botón **"Verificar"**
+2. En el modal que aparece, hacer clic en **"Verificar ahora"**
+
+**Resultado esperado:** El modal muestra las instrucciones del registro TXT y la advertencia de propagación DNS. Al confirmar, el estado de `test.com` cambia a "Verificado" y el botón "Verificar" desaparece de la fila.
+
+**Captura:**
+
+![alt text](image-5.png)
+![alt text](image-6.png)
+
+---
+
+### P22 — UI: Navegación a detalle de dominio y URLs
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `DomainDetailPage.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | En la página de Dominios |
+
+**Pasos:**
+1. En la fila de `ejemplo.com`, hacer clic en **"Ver URLs"**
+
+**Resultado esperado:** La UI navega a `/dominios/d1`. Aparece el breadcrumb "Dominios > ejemplo.com", el badge "Verificado", la etiqueta "100 MB máx." y la tabla de reglas de URL con la regla `/api/*` precargada mostrando "1 regla".
+
+**Captura:**
+
+![alt text](image-7.png)
+
+---
+
+### P23 — UI: Crear, editar y eliminar URL
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `UrlForm.jsx`, `UrlTable.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | En el detalle de `ejemplo.com` (P23) |
+
+**Pasos:**
+1. Hacer clic en **"+ Nueva URL"**, ingresar patrón `/images/*`, TTL `60`, política `LRU` y guardar
+2. Hacer clic en el ícono de lápiz ✏️ de la regla `/images/*`, cambiar TTL a `120` y guardar
+3. Hacer clic en el ícono de basurero 🗑️ de la regla `/images/*` y confirmar la eliminación
+
+**Resultado esperado:**
+- Tras crear: contador sube a "2 reglas", `/images/*` aparece con TTL 60 y badge LRU
+- Tras editar: TTL de `/images/*` muestra 120
+- Tras eliminar: contador vuelve a "1 regla", solo queda `/api/*`
+
+**Captura:**
+![alt text](image-8.png)
+![alt text](image-9.png)
+![alt text](image-10.png)
+![alt text](image-11.png)
+![alt text](image-12.png)
+---
+
+### P24 — UI: Eliminar dominio
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `DomainsPage.jsx`, `ConfirmDialog.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | En la página de Dominios, dominio `test.com` presente |
+
+**Pasos:**
+1. En la fila de `test.com`, hacer clic en el ícono de basurero 🗑️
+2. Leer el diálogo de confirmación y hacer clic en **"Eliminar"**
+
+**Resultado esperado:** Aparece diálogo "¿Eliminar dominio?" advirtiendo que se eliminarán las reglas de URL asociadas. Al confirmar, `test.com` desaparece de la tabla y el contador actualiza a "2 dominios registrados".
+
+**Captura:**
+
+![alt text](image-13.png)
+![alt text](image-14.png)
+---
+
+### P25 — UI: Crear usuario
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `UsersPage.jsx`, `UserForm.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Hacer clic en **Usuarios** en el sidebar |
+
+**Pasos:**
+1. Hacer clic en **"+ Nuevo usuario"**
+2. Ingresar username: `user2`, contraseña: `password123`
+3. Seleccionar el dominio `ejemplo.com` en la lista de dominios autorizados
+4. Hacer clic en **"Guardar"**
+
+**Resultado esperado:** `user2` aparece en la tabla con estado "Activo" y dominio `ejemplo.com`. El contador muestra "3 usuarios registrados".
+
+**Captura:**
+
+![alt text](image-15.png)
+![alt text](image-16.png)
+
+---
+
+### P26 — UI: Editar usuario
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `UserForm.jsx` (modo edición) |
+| **Tipo** | Funcional |
+| **Precondición** | `user2` existente en la tabla |
+
+**Pasos:**
+1. En la fila de `user2`, hacer clic en el ícono de lápiz ✏️
+2. Activar el toggle **"Activo"** si está inactivo
+3. Seleccionar `prueba.tec.ac.cr` en la lista de dominios
+4. Hacer clic en **"Guardar"**
+
+**Resultado esperado:** Modal abre con username `user2` deshabilitado (no editable). Tras guardar, la fila de `user2` muestra estado "Activo" y los dominios autorizados actualizados.
+
+**Captura:**
+
+![alt text](image-17.png)
+![alt text](image-18.png)
+
+---
+
+### P27 — UI: Eliminar usuario
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `UserTable.jsx`, `ConfirmDialog.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | `user2` existente en la tabla |
+
+**Pasos:**
+1. En la fila de `user2`, hacer clic en el ícono de basurero 🗑️
+2. Confirmar la eliminación en el diálogo
+
+**Resultado esperado:** Diálogo muestra `¿Eliminar usuario "user2"?`. Al confirmar, `user2` desaparece de la tabla y el contador vuelve a "2 usuarios registrados".
+
+**Captura:**
+
+![alt text](image-19.png)
+![alt text](image-20.png)
+---
+
+### P28 — UI: Crear API Key y vista previa
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `ApiKeyCreateModal.jsx`, `ApiKeyRevealModal.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Hacer clic en **API Keys** en el sidebar |
+
+**Pasos:**
+1. Hacer clic en **"+ Crear API Key"**
+2. Completar el formulario con nombre y seleccionar dominios
+3. Hacer clic en guardar
+
+**Resultado esperado:** Aparece modal "API Key creada exitosamente" con advertencia en amarillo: "Este valor no volverá a mostrarse." y el valor completo `sk-XXXXXXXX`. En la tabla, la columna "Vista previa" muestra solo los primeros 12 caracteres seguidos de `...` (ej: `sk-ko2qz5yu40...`). El campo Key ID está visible.
+
+**Captura:**
+
+![alt text](image-21.png)
+![alt text](image-22.png)
+![alt text](image-23.png)
+
+
+---
+
+### P29 — UI: Revocar API Key
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `ApiKeyTable.jsx`, `ConfirmDialog.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Al menos una API Key en la tabla |
+
+**Pasos:**
+1. En cualquier fila de la tabla, hacer clic en **"Revocar"**
+2. Confirmar en el diálogo "¿Revocar esta API Key?"
+
+**Resultado esperado:** Diálogo advierte que la key quedará inactiva de forma permanente. Al confirmar, la key desaparece de la tabla y el contador actualiza.
+
+**Captura:**
+
+![alt text](image-24.png)
+![alt text](image-25.png)
+---
+
+### P30 — UI: Zonas geográficas — listar y crear
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `GeoPage.jsx`, `GeoZoneForm.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Hacer clic en **Zonas Geo** en el sidebar |
+
+**Pasos:**
+1. Verificar que la tabla muestra `CR — Costa Rica` y `US — United States` con sus URLs y algoritmos
+2. Hacer clic en **"+ Nueva zona"**
+3. Ingresar código `MX`, nombre `Mexico`, URL `http://zonal-cache-3:8080`, algoritmo `FIFO`
+4. Hacer clic en **"Crear zona"**
+
+**Resultado esperado:** Banner informativo visible explicando el propósito de las zonas. Tras crear, `MX — Mexico` aparece en la tabla con badge `FIFO` y URL correcta. Contador muestra "3 zonas configuradas".
+
+**Captura:**
+
+![alt text](image-26.png)
+![alt text](image-27.png)
+---
+
+### P31 — UI: Validación de zona duplicada
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `GeoZoneForm.jsx`, `useGeo.js` |
+| **Tipo** | Funcional |
+| **Precondición** | Zona `CR` existente en la tabla |
+
+**Pasos:**
+1. Hacer clic en **"+ Nueva zona"**
+2. Ingresar código `CR`, nombre `Costa Rica 2`, URL `http://cualquier:8080`
+3. Hacer clic en **"Crear zona"**
+
+**Resultado esperado:** Aparece toast de error: "Ya existe una zona para ese país". La tabla no se modifica.
+
+**Captura:**
+
+![alt text](image-28.png)
+
+---
+
+### P32 — UI: Editar y eliminar zona geográfica
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | UI — `GeoZoneForm.jsx`, `ConfirmDialog.jsx` |
+| **Tipo** | Funcional |
+| **Precondición** | Zona `MX` existente (P31) |
+
+**Pasos:**
+1. En la fila de `MX`, hacer clic en el ícono de lápiz 
+2. Verificar que el campo `MX` está deshabilitado
+3. Cambiar la URL a `http://zonal-cache-4:8080` y guardar
+4. En la fila de `MX`, hacer clic en el ícono de basurero y confirmar
+
+**Resultado esperado:**
+- Al editar: modal abre con datos precargados y `country_code` no editable. Tras guardar, URL actualizada en tabla
+- Al eliminar: diálogo advierte "El DNS Interceptor dejará de enrutar tráfico de este país...". Tras confirmar, `MX` desaparece y contador vuelve a "2 zonas configuradas"
+
+**Captura:**
+
+![alt text](image-29.png)
+![alt text](image-30.png)
+![alt text](image-31.png)
+![alt text](image-32.png)
 
 ---
 
