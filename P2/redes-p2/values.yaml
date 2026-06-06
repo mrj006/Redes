@@ -32,5 +32,5 @@ zonal-cache:
     LISTEN_PORT_HTTPS: "8443"
     TLS_CERT_PATH: "/etc/zonal/tls.crt"
     TLS_KEY_PATH: "/etc/zonal/tls.key"
-    UI_LOGIN_URL: "https://ui-orpin-theta.vercel.app/login"
+    UI_LOGIN_URL: "https://2026-01-ic-7602-ten.vercel.app/login"
     SESSION_COOKIE_NAME: "zonal_session"
