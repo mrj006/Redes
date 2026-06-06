@@ -19,6 +19,17 @@
 # Dependencies
 node_modules/
 P2/ui/node_modules/
+P2/api-nodejs/node_modules/
+
+# Rust build artifacts (subdirectorios de P2)
+P2/zonal_cache/target/
+P2/dns_interceptor/target/
+P2/zonal_cache/cache-data/
+P2/zonal_cache/certs/
+
+# Archivos de entorno locales generados en P2
+P2/zonal_cache/.env
+P2/dns_interceptor/.env
 
 # Build output
 dist/

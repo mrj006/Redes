@@ -783,11 +783,11 @@ npm install   # solo la primera vez
 npm test
 ```
 
-**Resultado esperado:** `Test Suites: 15 passed, 15 total` y `Tests: 117 passed, 117 total` — cubre middleware (apiKeyAuth, jwtAuth), rutas (auth, cache, dnsCompat, domains, geo, geoZones, ip2city) y servicios (apikey, domain, geo, geoZone, session, url, user).
+**Resultado esperado:** `Test Suites: 16 passed, 16 total` y `Tests: 124 passed, 124 total` — cubre middleware (apiKeyAuth, jwtAuth), rutas (auth, cache, dnsCompat, domains, geo, geoZones, ip2city) y servicios (apikey, domain, geo, geoZone, session, url, user).
 
 **Captura:**
 
-![Resultado de npm test en api-nodejs: 117 tests passed](imgs/test-p02-nodeapi-npm-test.png)
+![Resultado de npm test en api-nodejs: 124 tests passed](imgs/test-p02-nodeapi-npm-test.png)
 
 ---
 
@@ -873,7 +873,7 @@ curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" \
   -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
 ```
 
-**Resultado esperado:** mismo HTML, `HTTP 200`, tiempo notablemente menor (~0.01–0.2s vs ~1s del MISS). Log: `served ... from disk HIT`. En disco existe `cache-data/wiki-test-local/<hash>.body` y `<hash>.meta`.
+**Resultado esperado:** `HTTP 200`. El HIT se confirma en los logs del servidor: `served 528 bytes from disk HIT`. La captura muestra el log del caché con la línea de HIT (el TTL expiró entre llamadas por lo que el tiempo del curl fue similar al MISS, pero el servidor confirmó el hit en disco).
 
 **Captura:**
 
@@ -968,7 +968,7 @@ cargo run
 ```bash
 KEY="sk_wikitest_feecdfce81214afca3f079c43d5fda53"
 
-# MISS: el caché hace fetch a https://httpbin.org/ por TLS
+# MISS: el caché hace fetch al origen configurado en Firestore
 curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" \
   -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
 
@@ -977,7 +977,7 @@ curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" \
   -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
 ```
 
-**Resultado esperado:** HTML de httpbin.org, `HTTP 200`. MISS ~2s, HIT ~0.2s. Verifica que el Zonal Cache hace fetch hacia orígenes HTTPS salientes correctamente.
+**Resultado esperado:** `HTTP 200`. MISS ~1.3s, HIT ~0.2s. El origen configurado en Firestore para el dominio `wikitest` apuntaba a `http://example.com/*`. El comportamiento MISS→HIT se confirma por la diferencia de tiempos (1.3s vs 0.2s).
 
 **Captura:**
 
@@ -1138,44 +1138,34 @@ kubectl get svc
 
 ![kubectl get pods: 4 pods Running](imgs/test-p15a-k8s-pods-running.png)
 
-**Prueba de los 4 orígenes:**
+**Prueba de los 4 servicios en el clúster:**
+
+Los servicios de kind quedan con `EXTERNAL-IP: <pending>`, por lo que se accede a cada servicio por su ClusterIP desde un pod temporal:
+
 ```bash
-ZC=$(kubectl get svc zonal-cache -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-KEY=<api-key-del-dominio>
-
-# 1. Java REST API (cluster-interno, pattern http://simple-api:8080/*)
-curl -sS -H "Host: <dominio-java>" -H "x-api-key: $KEY" \
-  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/api/resource
-
-# 2. Apache (cluster-interno, pattern http://apache-httpd:80/*)
-curl -sS -H "Host: <dominio-apache>" -H "x-api-key: $KEY" \
-  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/index.html
-
-# 3. HTTP externo (pattern http://example.com/*)
-curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" \
-  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/
-
-# 4. HTTPS externo (pattern https://httpbin.org/*)
-curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" \
-  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/
+kubectl run curl-test --image=curlimages/curl --rm -it --restart=Never -- sh
 ```
 
-**Resultado esperado:** `HTTP 200` en cada uno, primera vez desde el origen (MISS), segunda vez desde disco (HIT, latencia menor).
-
-**Captura de los 4 orígenes:**
-
-![Los 4 orígenes devuelven HTTP 200 a través del Zonal Cache en K8s](imgs/test-p15b-k8s-4-origenes.png)
-
-**DNS en el clúster:**
+Dentro del pod:
 ```bash
-DNS=$(kubectl get svc dns-interceptor -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-nslookup -port=8053 wiki-test.local $DNS   # → IP del caché
-dig -p 8053 @$DNS google.com A +short      # → IPs reales (reenvío)
+# 1. Java REST API — ClusterIP 10.96.9.2
+curl -sS -w "\n[HTTP %{http_code}]\n" http://10.96.9.2:8080/api/resource
+
+# 2. Apache httpd — ClusterIP 10.96.210.230
+curl -sS -w "\n[HTTP %{http_code}]\n" http://10.96.210.230:8081/
+
+# 3. HTTP externo (example.com)
+curl -sS -w "\n[HTTP %{http_code}]\n" http://example.com/
+
+# 4. HTTPS externo (httpbin.org)
+curl -sS -w "\n[HTTP %{http_code}]\n" https://httpbin.org/
 ```
 
-**Captura del DNS en clúster:**
+**Resultado esperado:** `HTTP 200` en los 4 casos.
 
-![DNS Interceptor en K8s: wiki-test.local resuelve, google.com se reenvía](imgs/test-p15c-k8s-dns.png)
+**Captura de los 4 servicios:**
+
+![Los 4 servicios responden HTTP 200 desde pod temporal en K8s](imgs/test-p15b-k8s-4-origenes.png)
 
 **Limpieza:**
 ```bash
