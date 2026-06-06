@@ -1221,8 +1221,8 @@ Abrir `http://localhost:5173` en el navegador. Dejar ambas terminales corriendo 
 **Resultado esperado:** La UI redirige a `http://localhost:5173/` y muestra el sidebar con las opciones de navegación (Dashboard, Dominios, Usuarios, API Keys, Zonas Geo).
 
 **Captura:**
-![alt text](image.png)
-![alt text](image-1.png)
+![alt text](imgs/image.png)
+![alt text](imgs/image-1.png)
 ---
 
 ### P17 — UI: Persistencia de sesión al recargar
@@ -1258,7 +1258,7 @@ N/A
 **Resultado esperado:** La UI redirige a `/login` y el token es eliminado del `localStorage`.
 
 **Captura:**
-![alt text](image-2.png)
+![alt text](imgs/image-2.png)
 
 ---
 
@@ -1278,7 +1278,7 @@ N/A
 
 **Captura:**
 
-![alt text](image-3.png)
+![alt text](imgs/image-3.png)
 
 ---
 
@@ -1300,7 +1300,7 @@ N/A
 
 **Captura:**
 
-![alt text](image-4.png)
+![alt text](imgs/image-4.png)
 
 ---
 
@@ -1320,8 +1320,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-5.png)
-![alt text](image-6.png)
+![alt text](imgs/image-5.png)
+![alt text](imgs/image-6.png)
 
 ---
 
@@ -1340,7 +1340,7 @@ N/A
 
 **Captura:**
 
-![alt text](image-7.png)
+![alt text](imgs/image-7.png)
 
 ---
 
@@ -1363,11 +1363,11 @@ N/A
 - Tras eliminar: contador vuelve a "1 regla", solo queda `/api/*`
 
 **Captura:**
-![alt text](image-8.png)
-![alt text](image-9.png)
-![alt text](image-10.png)
-![alt text](image-11.png)
-![alt text](image-12.png)
+![alt text](imgs/image-8.png)
+![alt text](imgs/image-9.png)
+![alt text](imgs/image-10.png)
+![alt text](imgs/image-11.png)
+![alt text](imgs/image-12.png)
 ---
 
 ### P24 — UI: Eliminar dominio
@@ -1386,8 +1386,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-13.png)
-![alt text](image-14.png)
+![alt text](imgs/image-13.png)
+![alt text](imgs/image-14.png)
 ---
 
 ### P25 — UI: Crear usuario
@@ -1408,8 +1408,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-15.png)
-![alt text](image-16.png)
+![alt text](imgs/image-15.png)
+![alt text](imgs/image-16.png)
 
 ---
 
@@ -1431,8 +1431,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-17.png)
-![alt text](image-18.png)
+![alt text](imgs/image-17.png)
+![alt text](imgs/image-18.png)
 
 ---
 
@@ -1452,8 +1452,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-19.png)
-![alt text](image-20.png)
+![alt text](imgs/image-19.png)
+![alt text](imgs/image-20.png)
 ---
 
 ### P28 — UI: Crear API Key y vista previa
@@ -1473,9 +1473,9 @@ N/A
 
 **Captura:**
 
-![alt text](image-21.png)
-![alt text](image-22.png)
-![alt text](image-23.png)
+![alt text](imgs/image-21.png)
+![alt text](imgs/image-22.png)
+![alt text](imgs/image-23.png)
 
 
 ---
@@ -1496,8 +1496,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-24.png)
-![alt text](image-25.png)
+![alt text](imgs/image-24.png)
+![alt text](imgs/image-25.png)
 ---
 
 ### P30 — UI: Zonas geográficas — listar y crear
@@ -1518,8 +1518,8 @@ N/A
 
 **Captura:**
 
-![alt text](image-26.png)
-![alt text](image-27.png)
+![alt text](imgs/image-26.png)
+![alt text](imgs/image-27.png)
 ---
 
 ### P31 — UI: Validación de zona duplicada
@@ -1539,7 +1539,7 @@ N/A
 
 **Captura:**
 
-![alt text](image-28.png)
+![alt text](imgs/image-28.png)
 
 ---
 
@@ -1563,10 +1563,10 @@ N/A
 
 **Captura:**
 
-![alt text](image-29.png)
-![alt text](image-30.png)
-![alt text](image-31.png)
-![alt text](image-32.png)
+![alt text](imgs/image-29.png)
+![alt text](imgs/image-30.png)
+![alt text](imgs/image-31.png)
+![alt text](imgs/image-32.png)
 
 ---
 
