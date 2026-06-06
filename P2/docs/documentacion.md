@@ -677,95 +677,494 @@ entorno se configuran en Vercel dashboard → Settings → Environment Variables
 
 ---
 
-## 5. Pruebas Reproducibles
+## 5. Pruebas
 
-### 5.1 Pruebas del Zonal Cache contra Java REST API
+Esta sección documenta las **15 pruebas** que verifican cada componente del sistema. Las pruebas unitarias de código (P1–P4) se ejecutan directamente con las herramientas del lenguaje; las de integración (P5–P15) validan el comportamiento observable del sistema en ejecución.
 
-> **TODO:** sustituir `<IP>` por la IP real del Service del Zonal Cache.
-> Sustituir `<API_KEY>` por una key válida creada desde la UI.
+Convención de nombres de capturas: `imgs/test-pNN-descripcion.png`.
 
-```bash
-# MISS → fetch del Java API (ResourceController /api/resource) → cache → 200
-curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/api/resource
+---
 
-# HIT → mismo response, latencia menor
-curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/api/resource
-```
+### Configuración previa para pruebas del Zonal Cache (P5–P10)
 
-### 5.2 Pruebas del Zonal Cache contra Apache
+Antes de correr las pruebas P5–P10, el Zonal Cache debe estar corriendo localmente:
 
 ```bash
-curl -sS -H "x-api-key: <API_KEY>" http://<IP>:8080/index.html
+cd P2/zonal_cache
+
+# 1. Crear .env
+cat > .env <<'ENV'
+NODE_API_BASE_URL=https://p2-api-nodejs.vercel.app
+NODE_API_KEY=sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849
+CONFIG_TTL_SECS=60
+CACHE_ROOT_PATH=./cache-data
+ZONE_NAME=CR
+LISTEN_PORT_HTTP=8080
+LISTEN_PORT_HTTPS=8443
+TLS_CERT_PATH=certs/tls.crt
+TLS_KEY_PATH=certs/tls.key
+UI_LOGIN_URL=https://ui.example.com/login
+SESSION_COOKIE_NAME=zonal_session
+SESSION_COOKIE_MAX_AGE_SECS=3600
+SESSION_COOKIE_SECURE=false
+ENV
+
+# 2. Certificado TLS self-signed para SSL termination
+mkdir -p certs cache-data
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -keyout certs/tls.key -out certs/tls.crt -subj "/CN=zonal-cache"
+
+# 3. Limpiar caché y arrancar
+rm -rf cache-data && mkdir -p cache-data
+cargo run
 ```
 
-### 5.3 Pruebas del Zonal Cache contra sitio HTTP externo
+Log de inicio esperado:
+```
+I  Environment variables loaded successfully.
+I  zonal_cache listening on http://0.0.0.0:8080 and https://0.0.0.0:8443 (zone: 'CR')
+```
 
+Dejar corriendo. Abrir una segunda terminal para los curls de P5–P10.
+
+---
+
+### P1 — Pruebas unitarias: Zonal Cache (Rust)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache (`P2/zonal_cache/`) |
+| **Tipo** | Unitaria |
+| **Precondición** | Rust 1.85+ instalado |
+
+**Comando:**
 ```bash
-curl -sS -H "x-api-key: <API_KEY>" "http://<IP>:8080/" \
-  -H "Host: example.com"
+cd P2/zonal_cache
+cargo test -- --test-threads=1
 ```
 
-### 5.4 Pruebas del Zonal Cache contra sitio HTTPS externo
+**Resultado esperado:** `test result: ok. 137 passed; 0 failed` — cubre modelos, Bucket/DiskCache, pattern matcher, políticas LRU/LFU/FIFO/MRU/Random, auth middleware, cookie, handlers, cliente del Node API y server handler. Se corre single-threaded porque algunos tests de env vars comparten estado de proceso.
 
+**Captura:**
+
+![Resultado de cargo test en zonal_cache: 137 tests passed](imgs/test-p01-zonal-cargo-test.png)
+
+---
+
+### P2 — Pruebas unitarias: Node API (Node.js)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Node API (`P2/api-nodejs/`) |
+| **Tipo** | Unitaria |
+| **Precondición** | Node.js 20+ y npm instalados |
+
+**Comandos:**
 ```bash
-curl -sS -k -H "x-api-key: <API_KEY>" "https://<IP>:8443/wiki/Rust_(programming_language)" \
-  -H "Host: en.wikipedia.org"
+cd P2/api-nodejs
+npm install   # solo la primera vez
+npm test
 ```
 
-### 5.5 Pruebas del DNS Interceptor
+**Resultado esperado:** `Test Suites: 15 passed, 15 total` y `Tests: 117 passed, 117 total` — cubre middleware (apiKeyAuth, jwtAuth), rutas (auth, cache, dnsCompat, domains, geo, geoZones, ip2city) y servicios (apikey, domain, geo, geoZone, session, url, user).
 
-El servicio escucha UDP en el puerto `8053` (no el 53, para no chocar con
-CoreDNS dentro del clúster). Sustituir `<DNS_IP>` por la IP del Service.
+**Captura:**
 
+![Resultado de npm test en api-nodejs: 117 tests passed](imgs/test-p02-nodeapi-npm-test.png)
+
+---
+
+### P3 — Verificación de compilación: DNS Interceptor (Rust)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | DNS Interceptor (`P2/dns_interceptor/`) |
+| **Tipo** | Compilación |
+| **Precondición** | Rust 1.85+ instalado |
+
+**Comando:**
 ```bash
-# Dominio configurado → debe responder con la IP del cache más cercano por país
-nslookup -port=8053 ejemplo.com <DNS_IP>
-
-# Equivalente con dig (consulta tipo A sobre UDP en puerto 8053)
-dig -p 8053 @<DNS_IP> ejemplo.com A +short
-
-# Consulta NO estándar (ej. tipo TXT) → debe reenviarse al DNS externo (8.8.8.8)
-dig -p 8053 @<DNS_IP> google.com TXT
+cd P2/dns_interceptor
+cargo check
 ```
 
-Verificar en los logs del pod (`kubectl logs -l app=dns-interceptor`):
-- `Responded locally.` cuando resolvió contra el Node API + geolocalización.
-- `Forwarded to API.` / `Forwarded as ...` cuando reenvió al DNS externo.
+**Resultado esperado:** `Finished ... target(s)` sin errores. Las pruebas de comportamiento del Interceptor son de integración de red UDP y se validan con `dig`/`nslookup` en las pruebas P14 y P15.
 
-### 5.6 Pruebas de la UI
+**Captura:**
 
-1. Abrir `https://p2-ui.vercel.app/login`
-2. Login con credenciales válidas → redirect a `/`
-3. Navegar a Dominios → crear dominio → verificar TXT
-4. Entrar al dominio → crear regla de URL con `max_size_mb` + `auth` + `policy`
-5. Navegar a API Keys → crear key para el dominio → copiar valor
-6. Usar la key en los curls de 5.1–5.4
-7. Navegar a Geo → configurar país → cache_url
+![cargo check exitoso en dns_interceptor](imgs/test-p03-dns-cargo-check.png)
 
-### 5.7 Pruebas del Node API directamente
+---
 
+### P4 — Build de imagen Docker: Java REST API
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Java REST API (`P2/simple_api/`) |
+| **Tipo** | Build |
+| **Precondición** | Docker 20+ instalado |
+
+**Comando:**
 ```bash
-# Geo lookup (público)
-curl https://p2-api-nodejs.vercel.app/api/geo/8.8.8.8
-
-# Auth + listar dominios
-curl -X POST https://p2-api-nodejs.vercel.app/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"..."}'
-
-curl https://p2-api-nodejs.vercel.app/api/domains \
-  -H "Authorization: Bearer <JWT>"
+cd P2/simple_api
+docker build -t raulsanabria/redes-p2-simple-api:1.0.0 .
 ```
 
-### 5.8 Pruebas de algoritmos de reemplazo
+**Resultado esperado:** build exitoso — Maven empaqueta el `.jar` dentro de la imagen sin requerir Java/Maven local. La última línea muestra el image ID y el tag.
 
-Para verificar que cada política se aplica correctamente:
+**Captura:**
 
-1. Crear 5 reglas de URL con `max_size_mb=1` (1 MB de cuota cada una) y
-   `policy` diferente (LRU/LFU/FIFO/MRU/Random).
-2. Llenar el bucket con archivos hasta exceder la cuota.
-3. Capturar logs del cache → verificar que evicción coincide con la política
-   esperada según patrón de acceso.
+![docker build exitoso para simple-api](imgs/test-p04-java-docker-build.png)
+
+---
+
+### P5 — Zonal Cache: MISS → fetch del origen HTTP externo
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache |
+| **Tipo** | Integración |
+| **Precondición** | Zonal Cache corriendo (ver configuración previa) |
+
+**Comando:**
+```bash
+KEY="sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849"
+curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
+```
+
+**Resultado esperado:** HTML de "Example Domain", `HTTP 200`, tiempo ~1s. En el log del caché aparece `origin fetch http://example.com/` → `served ... bytes from origin`.
+
+**Captura:**
+
+![MISS: cache fetcha example.com y devuelve HTTP 200](imgs/test-p05-zonal-miss-http.png)
+
+---
+
+### P6 — Zonal Cache: HIT → servido desde disco
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache |
+| **Tipo** | Integración |
+| **Precondición** | P5 ejecutado previamente (recurso en disco) |
+
+**Comando:**
+```bash
+KEY="sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849"
+curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
+```
+
+**Resultado esperado:** mismo HTML, `HTTP 200`, tiempo notablemente menor (~0.01–0.2s vs ~1s del MISS). Log: `served ... from disk HIT`. En disco existe `cache-data/wiki-test-local/<hash>.body` y `<hash>.meta`.
+
+**Captura:**
+
+![HIT: mismo recurso servido desde disco con latencia menor](imgs/test-p06-zonal-hit-disk.png)
+
+---
+
+### P7 — Zonal Cache: sin credenciales → 302 redirect al login
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache |
+| **Tipo** | Integración |
+| **Precondición** | Zonal Cache corriendo |
+
+**Comando:**
+```bash
+curl -sS -H "Host: wiki-test.local" -o /dev/null \
+  -w "[HTTP %{http_code} | redirect: %{redirect_url}]\n" http://localhost:8080/
+```
+
+**Resultado esperado:** `HTTP 302`, `redirect: https://ui.example.com/login` — el caché detecta ausencia de credenciales y redirige al formulario de login configurado en `UI_LOGIN_URL`.
+
+**Captura:**
+
+![Sin credenciales: HTTP 302 redirect a UI_LOGIN_URL](imgs/test-p07-zonal-no-creds-302.png)
+
+---
+
+### P8 — Zonal Cache: API key inválida → 401
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache |
+| **Tipo** | Integración |
+| **Precondición** | Zonal Cache corriendo |
+
+**Comando:**
+```bash
+curl -sS -H "Host: wiki-test.local" -H "x-api-key: sk_bogus" \
+  -o /dev/null -w "[HTTP %{http_code}]\n" http://localhost:8080/
+```
+
+**Resultado esperado:** `HTTP 401` — el caché llama al Node API para validar la key; el API la rechaza porque no existe o está inactiva, y el caché devuelve 401.
+
+**Captura:**
+
+![API key inválida: HTTP 401 Unauthorized](imgs/test-p08-zonal-invalid-key-401.png)
+
+---
+
+### P9 — Zonal Cache: SSL termination → HTTPS 200
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache |
+| **Tipo** | Integración |
+| **Precondición** | Zonal Cache corriendo con cert self-signed en puerto 8443 |
+
+**Comando:**
+```bash
+KEY="sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849"
+curl -sS -k -H "Host: wiki-test.local" -H "x-api-key: $KEY" \
+  -o /dev/null -w "[HTTP %{http_code}]\n" https://localhost:8443/
+```
+
+**Resultado esperado:** `HTTP 200` — el flag `-k` acepta el certificado self-signed; el caché termina TLS con `rustls` y sirve el recurso (desde caché si ya fue fetched en P5).
+
+**Captura:**
+
+![SSL termination: HTTPS en puerto 8443 devuelve HTTP 200](imgs/test-p09-zonal-ssl-termination.png)
+
+---
+
+### P10 — Zonal Cache: MISS y HIT con origen HTTPS externo (httpbin.org)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Zonal Cache |
+| **Tipo** | Integración |
+| **Precondición** | Zonal Cache reiniciado con `NODE_API_KEY=sk_wikitest_feecdfce81214afca3f079c43d5fda53` |
+
+**Setup previo:**
+```bash
+# Detener el caché (Ctrl+C), cambiar la key y limpiar caché
+sed -i 's#^NODE_API_KEY=.*#NODE_API_KEY=sk_wikitest_feecdfce81214afca3f079c43d5fda53#' .env
+rm -rf cache-data && mkdir -p cache-data
+cargo run
+```
+
+**Comandos (en otra terminal):**
+```bash
+KEY="sk_wikitest_feecdfce81214afca3f079c43d5fda53"
+
+# MISS: el caché hace fetch a https://httpbin.org/ por TLS
+curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
+
+# HIT: servido desde disco
+curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code} | %{time_total}s]\n" http://localhost:8080/
+```
+
+**Resultado esperado:** HTML de httpbin.org, `HTTP 200`. MISS ~2s, HIT ~0.2s. Verifica que el Zonal Cache hace fetch hacia orígenes HTTPS salientes correctamente.
+
+**Captura:**
+
+![MISS y HIT contra origen HTTPS httpbin.org](imgs/test-p10-zonal-https-origin.png)
+
+---
+
+### P11 — Node API: geolocalización IP → país (endpoint público)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Node API (Vercel) |
+| **Tipo** | Integración |
+| **Precondición** | Acceso a Internet |
+
+**Comando:**
+```bash
+curl -sS https://p2-api-nodejs.vercel.app/api/geo/8.8.8.8
+```
+
+**Resultado esperado:**
+```json
+{"ip":"8.8.8.8","country":"United States","code":"US"}
+```
+
+El endpoint es público (sin autenticación). Primero consulta Firestore (`ip2city`); si no está, usa la DB-IP Lite MMDB y escribe el resultado en Firestore (write-on-miss).
+
+**Captura:**
+
+![Geo lookup de 8.8.8.8 devuelve country: United States, code: US](imgs/test-p11-nodeapi-geo-lookup.png)
+
+---
+
+### P12 — Node API: configuración de dominio (endpoint del Zonal Cache)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Node API (Vercel) |
+| **Tipo** | Integración |
+| **Precondición** | API key válida del dominio `wiki-test-local` |
+
+**Comando:**
+```bash
+KEY="sk_wiki-test-_69318ef23fd04a2f946cacdb044ff849"
+curl -sS -H "x-api-key: $KEY" \
+  https://p2-api-nodejs.vercel.app/api/cache/domains/wiki-test-local/config
+```
+
+**Resultado esperado:** JSON con `domain_id`, `name`, `urls[]` (cada URL con `pattern`, `ttl_secs`, `policy`, `extensions`, `max_size_mb`, `auth`). Este es el endpoint que el Zonal Cache llama en cada MISS para resolver la configuración del dominio.
+
+**Captura:**
+
+![Config de wiki-test-local: JSON con domain_id, name, urls](imgs/test-p12-nodeapi-domain-config.png)
+
+---
+
+### P13 — Node API: alias para el DNS Interceptor
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Node API (Vercel) |
+| **Tipo** | Integración |
+| **Precondición** | Acceso a Internet |
+
+**Comandos:**
+```bash
+# IP → código de país (formato que consume el DNS Interceptor)
+curl -sS "https://p2-api-nodejs.vercel.app/api/ip2country?ip=8.8.8.8"
+# esperado: {"response":"US"}
+
+# Dominio → mapa país→IP de caché
+curl -sS "https://p2-api-nodejs.vercel.app/api/exists?name=wiki-test.local"
+# esperado: { "<código_país>": "<ip_cache>", ... } o {} si no hay geo_zones
+
+# Dominio no registrado → objeto vacío
+curl -sS "https://p2-api-nodejs.vercel.app/api/exists?name=no-such.local"
+# esperado: {}
+```
+
+**Resultado esperado:** los tres curls responden con los JSON indicados. Estos endpoints son los que el DNS Interceptor consulta vía `DNS_EXISTS_ENDPOINT` e `IP_COUNTRY_ENDPOINT`.
+
+**Captura:**
+
+![Alias DNS: ip2country devuelve US, exists devuelve mapa país→IP](imgs/test-p13-nodeapi-dns-aliases.png)
+
+---
+
+### P14 — DNS Interceptor: resolución de dominio gestionado y reenvío
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | DNS Interceptor |
+| **Tipo** | Integración |
+| **Precondición** | `cargo run` en `P2/dns_interceptor/` con el `.env` siguiente |
+
+**Setup:**
+```bash
+cd P2/dns_interceptor
+cat > .env <<'ENV'
+DNS_API=https://p2-api-nodejs.vercel.app
+DNS_EXISTS_ENDPOINT=/api/exists
+IP_COUNTRY_ENDPOINT=/api/ip2country
+DNS_RESOLVER_ENDPOINT=/api/dns_resolver
+PORT=8053
+REMOTE_DNS_SERVER=8.8.8.8:53
+TTL=300
+ENV
+cargo run
+```
+
+Log de inicio esperado: `I  DNS interceptor listening on port 8053`
+
+**Comandos (en otra terminal):**
+```bash
+# Dominio gestionado → devuelve IP del caché (Responded locally)
+dig -p 8053 @127.0.0.1 wiki-test.local A +short
+nslookup -port=8053 wiki-test.local 127.0.0.1
+
+# Dominio no gestionado → reenvía a 8.8.8.8 (Forwarded)
+dig -p 8053 @127.0.0.1 google.com A +short
+```
+
+**Resultado esperado:**
+- `wiki-test.local` → IP del caché correspondiente al país del cliente (según `geo_zones`). Log: `Responded locally.`
+- `google.com` → IPs reales de Google vía 8.8.8.8. Log: `Forwarded ...`
+
+**Captura:**
+
+![DNS Interceptor: wiki-test.local resuelve a IP del cache, google.com se reenvía](imgs/test-p14-dns-interceptor-resolution.png)
+
+---
+
+### P15 — Despliegue Kubernetes: 4 orígenes a través del caché
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Sistema completo (Helm umbrella `redes-p2`) |
+| **Tipo** | E2E |
+| **Precondición** | kind 0.20+, kubectl 1.28+, helm 3.x, imágenes publicadas en Docker Hub |
+
+**Comandos de despliegue:**
+```bash
+# Crear clúster
+kind create cluster --name redes-p2
+
+# Instalar el umbrella chart
+cd P2/redes-p2
+helm install redes-p2 .
+
+# Verificar pods y servicios
+kubectl get pods
+kubectl get svc
+```
+
+**Resultado esperado (pods):** 4 pods en estado `Running`: `apache-httpd-*`, `dns-interceptor-*`, `simple-api-*`, `zonal-cache-*`.
+
+**Captura de pods:**
+
+![kubectl get pods: 4 pods Running](imgs/test-p15a-k8s-pods-running.png)
+
+**Prueba de los 4 orígenes:**
+```bash
+ZC=$(kubectl get svc zonal-cache -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+KEY=<api-key-del-dominio>
+
+# 1. Java REST API (cluster-interno, pattern http://simple-api:8080/*)
+curl -sS -H "Host: <dominio-java>" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/api/resource
+
+# 2. Apache (cluster-interno, pattern http://apache-httpd:80/*)
+curl -sS -H "Host: <dominio-apache>" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/index.html
+
+# 3. HTTP externo (pattern http://example.com/*)
+curl -sS -H "Host: wiki-test.local" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/
+
+# 4. HTTPS externo (pattern https://httpbin.org/*)
+curl -sS -H "Host: wikitest" -H "x-api-key: $KEY" \
+  -w "\n[HTTP %{http_code}]\n" http://$ZC:8080/
+```
+
+**Resultado esperado:** `HTTP 200` en cada uno, primera vez desde el origen (MISS), segunda vez desde disco (HIT, latencia menor).
+
+**Captura de los 4 orígenes:**
+
+![Los 4 orígenes devuelven HTTP 200 a través del Zonal Cache en K8s](imgs/test-p15b-k8s-4-origenes.png)
+
+**DNS en el clúster:**
+```bash
+DNS=$(kubectl get svc dns-interceptor -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+nslookup -port=8053 wiki-test.local $DNS   # → IP del caché
+dig -p 8053 @$DNS google.com A +short      # → IPs reales (reenvío)
+```
+
+**Captura del DNS en clúster:**
+
+![DNS Interceptor en K8s: wiki-test.local resuelve, google.com se reenvía](imgs/test-p15c-k8s-dns.png)
+
+**Limpieza:**
+```bash
+helm uninstall redes-p2
+kind delete cluster --name redes-p2
+```
 
 ---
 
