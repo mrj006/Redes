@@ -1,0 +1,78 @@
+use std::io::Result;
+
+use wildcard::WildcardBuilder;
+
+use crate::errors::{generic_transform_error, generic_error};
+use crate::subnet::broadcast::handle_broadcast_request;
+
+pub fn handle_route(message: String) -> Result<String> {
+    let broadcast_pattern = "GET BROADCAST IP * MASK *";
+    let network_pattern = "GET NETWORK NUMBER IP * MASK *";
+    let host_range_pattern = "GET HOSTS RANGE IP * MASK *";
+    let mask_pattern = "GET NETMASK MASK *";
+    let host_count_pattern = "GET HOSTS COUNT MASK *";
+    let class_pattern = "GET IP CLASS *";
+    let subnet_pattern = "GET RANDOM SUBNETS NETWORK NUMBER * MASK * NUMBER * SIZE *";
+    let route_set_pattern = "SET ROUTE * NETWORK NUMBER * MASK * PRIORITY *";
+    let route_del_pattern = "DEL ROUTE *";
+    let route_get_pattern = "ROUTE IP *";
+
+    let broadcast_wildcard = WildcardBuilder::new(broadcast_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let network_wildcard = WildcardBuilder::new(network_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let host_wildcard = WildcardBuilder::new(host_range_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let mask_wildcard = WildcardBuilder::new(mask_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let host_count_wildcard = WildcardBuilder::new(host_count_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let class_wildcard = WildcardBuilder::new(class_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let subnet_wildcard = WildcardBuilder::new(subnet_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let route_set_wildcard = WildcardBuilder::new(route_set_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let route_del_wildcard = WildcardBuilder::new(route_del_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    let route_get_wildcard = WildcardBuilder::new(route_get_pattern.as_bytes())
+        .case_insensitive(true)
+        .build().map_err(|e| generic_transform_error(e))?;
+
+    match message.as_str() {
+        _ if broadcast_wildcard.is_match(message.as_bytes()) => {
+            let captures = broadcast_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture broadcast command parameters".to_string()))?;
+
+            Ok(handle_broadcast_request(captures))
+        },
+        _ if network_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if host_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if mask_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if host_count_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if class_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if subnet_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if route_set_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if route_del_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if route_get_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ => Ok("Invalid command".to_string()), //TODO: help print with valid commands
+    }
+}
