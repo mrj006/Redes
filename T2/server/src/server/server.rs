@@ -35,7 +35,7 @@ async fn handle_requests(mut req: TcpStream) -> Result<()> {
     let mut buf = String::new();
     reader.read_line(&mut buf).await?;
 
-    let response = handle_route(buf)?;
+    let response = handle_route(buf.trim().to_string())?;
     writer.write_all(response.as_bytes()).await?;
 
     Ok(())

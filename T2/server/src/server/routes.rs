@@ -4,6 +4,11 @@ use wildcard::WildcardBuilder;
 
 use crate::errors::{generic_transform_error, generic_error};
 use crate::subnet::broadcast::handle_broadcast_request;
+use crate::subnet::class::handle_ip_class_request;
+use crate::subnet::network::handle_network_request;
+use crate::subnet::hosts::{handle_hosts_range_request, handle_hosts_count_request};
+use crate::subnet::mask::handle_mask_request;
+use crate::subnet::random::handle_random_subnets_request;
 
 pub fn handle_route(message: String) -> Result<String> {
     let broadcast_pattern = "GET BROADCAST IP * MASK *";
@@ -25,7 +30,7 @@ pub fn handle_route(message: String) -> Result<String> {
         .case_insensitive(true)
         .build().map_err(|e| generic_transform_error(e))?;
 
-    let host_wildcard = WildcardBuilder::new(host_range_pattern.as_bytes())
+    let host_range_wildcard = WildcardBuilder::new(host_range_pattern.as_bytes())
         .case_insensitive(true)
         .build().map_err(|e| generic_transform_error(e))?;
 
@@ -64,12 +69,42 @@ pub fn handle_route(message: String) -> Result<String> {
 
             Ok(handle_broadcast_request(captures))
         },
-        _ if network_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if host_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if mask_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if host_count_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if class_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if subnet_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if network_wildcard.is_match(message.as_bytes()) => {
+            let captures = network_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture network command parameters".to_string()))?;
+
+            Ok(handle_network_request(captures))
+        },
+        _ if host_range_wildcard.is_match(message.as_bytes()) => {
+            let captures = host_range_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture host range command parameters".to_string()))?;
+
+            Ok(handle_hosts_range_request(captures))
+        },
+        _ if mask_wildcard.is_match(message.as_bytes()) => {
+            let captures = mask_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture mask command parameters".to_string()))?;
+
+            Ok(handle_mask_request(captures))
+        },
+        _ if host_count_wildcard.is_match(message.as_bytes()) => {
+                let captures = host_count_wildcard.captures(message.as_bytes())
+                    .ok_or_else(|| generic_error("Failed to capture host count command parameters".to_string()))?;
+    
+                Ok(handle_hosts_count_request(captures))
+        },
+        _ if class_wildcard.is_match(message.as_bytes()) => {
+            let captures = class_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture class command parameters".to_string()))?;
+
+            Ok(handle_ip_class_request(captures))
+        },
+        _ if subnet_wildcard.is_match(message.as_bytes()) => {
+            let captures = subnet_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture subnet command parameters".to_string()))?;
+
+            Ok(handle_random_subnets_request(captures))
+        },
         _ if route_set_wildcard.is_match(message.as_bytes()) => todo!(),
         _ if route_del_wildcard.is_match(message.as_bytes()) => todo!(),
         _ if route_get_wildcard.is_match(message.as_bytes()) => todo!(),

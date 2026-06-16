@@ -10,7 +10,13 @@ pub fn parse_cidr_or_mask_to_bits(mask: &str) -> Result<u32> {
 }
 
 fn cidr_to_mask_bits(cidr: &str) -> Result<u32> {
-    let cidr: u8 = cidr[1..].parse().unwrap_or(0);
+    let cidr: u8 = cidr[1..].parse()
+        .map_err(|_| generic_error("Invalid CIDR notation provided!".to_string()))?;
+
+    if cidr > 32 {
+        return Err(generic_error("Invalid CIDR notation provided!".to_string()));
+    }
+
     if cidr == 0 {
         Ok(0)
     } else {
@@ -20,7 +26,13 @@ fn cidr_to_mask_bits(cidr: &str) -> Result<u32> {
 
 fn dotted_mask_to_bits(mask: &str) -> Result<u32> {
     match dotted_notation_to_bits(mask) {
-        Ok(bits) => Ok(bits),
+        Ok(bits) => {
+            let prefix_length = bits.count_ones();
+            if prefix_length > 32 {
+                return Err(generic_error("Invalid dotted-notation mask provided!".to_string()));
+            }
+            Ok(bits)
+        },
         Err(_) => Err(generic_error("Invalid dotted-notation mask provided!".to_string())),
     }
 }

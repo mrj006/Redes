@@ -1,3 +1,5 @@
+use std::net::Ipv4Addr;
+
 use super::utils::{parse_cidr_or_mask_to_bits, dotted_subnet_to_bits};
 
 pub fn handle_broadcast_request(values: Vec<&[u8]>) -> String {
@@ -21,11 +23,8 @@ pub fn handle_broadcast_request(values: Vec<&[u8]>) -> String {
         Err(e) => return e.to_string(),
     };
 
-    let broadcast_bits = ip_bits | !mask_bits;
-    format!("{}.{}.{}.{}",
-        (broadcast_bits >> 24) & 0xFF,
-        (broadcast_bits >> 16) & 0xFF,
-        (broadcast_bits >> 8) & 0xFF,
-        broadcast_bits & 0xFF
-    )
+    let broadcast_bits = ip_bits & mask_bits | !mask_bits;
+    let broadcast_address = Ipv4Addr::from_bits(broadcast_bits);
+
+    broadcast_address.to_string()
 }
