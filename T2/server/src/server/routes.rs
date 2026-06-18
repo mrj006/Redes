@@ -9,6 +9,7 @@ use crate::subnet::network::handle_network_request;
 use crate::subnet::hosts::{handle_hosts_range_request, handle_hosts_count_request};
 use crate::subnet::mask::handle_mask_request;
 use crate::subnet::random::handle_random_subnets_request;
+use crate::subnet::route::{handle_route_set_request, handle_route_del_request, handle_route_get_request};
 
 pub fn handle_route(message: String) -> Result<String> {
     let broadcast_pattern = "GET BROADCAST IP * MASK *";
@@ -105,9 +106,24 @@ pub fn handle_route(message: String) -> Result<String> {
 
             Ok(handle_random_subnets_request(captures))
         },
-        _ if route_set_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if route_del_wildcard.is_match(message.as_bytes()) => todo!(),
-        _ if route_get_wildcard.is_match(message.as_bytes()) => todo!(),
+        _ if route_set_wildcard.is_match(message.as_bytes()) => {
+            let captures = route_set_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture route set command parameters".to_string()))?;
+
+            Ok(handle_route_set_request(captures))
+        },
+        _ if route_del_wildcard.is_match(message.as_bytes()) => {
+            let captures = route_del_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture route del command parameters".to_string()))?;
+
+            Ok(handle_route_del_request(captures))
+        },
+        _ if route_get_wildcard.is_match(message.as_bytes()) => {
+            let captures = route_get_wildcard.captures(message.as_bytes())
+                .ok_or_else(|| generic_error("Failed to capture route get command parameters".to_string()))?;
+
+            Ok(handle_route_get_request(captures))
+        },
         _ => Ok("Invalid command".to_string()), //TODO: help print with valid commands
     }
 }
