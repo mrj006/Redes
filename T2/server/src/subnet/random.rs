@@ -96,3 +96,62 @@ pub fn handle_random_subnets_request(values: Vec<&[u8]>) -> String {
 
     subnets.join("\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::handle_random_subnets_request;
+
+    fn call(net: &str, mask: &str, count: &str, size: &str) -> String {
+        let owned: Vec<Vec<u8>> = vec![
+            net.as_bytes().to_vec(),
+            mask.as_bytes().to_vec(),
+            count.as_bytes().to_vec(),
+            size.as_bytes().to_vec(),
+        ];
+        handle_random_subnets_request(owned.iter().map(|v| v.as_slice()).collect())
+    }
+
+    #[test]
+    fn count_matches_requested() {
+        let result = call("10.0.0.0", "/8", "3", "/24");
+        assert_eq!(result.lines().count(), 3);
+    }
+
+    #[test]
+    fn single_subnet() {
+        let result = call("192.168.0.0", "/24", "1", "/25");
+        assert_eq!(result.lines().count(), 1);
+    }
+
+    #[test]
+    fn subnets_are_cidr_notation() {
+        let result = call("10.0.0.0", "/8", "2", "/24");
+        for line in result.lines() {
+            assert!(line.contains('/'), "Expected CIDR notation in: {}", line);
+        }
+    }
+
+    #[test]
+    fn rejects_too_many_subnets() {
+        let result = call("192.168.1.0", "/24", "10", "/25");
+        assert!(result.contains("Cannot create") || result.contains("Maximum possible"));
+    }
+
+    #[test]
+    fn rejects_slash30_network() {
+        let result = call("10.0.0.0", "/30", "1", "/31");
+        assert!(result.contains("Cannot subnet"));
+    }
+
+    #[test]
+    fn rejects_submask_not_larger() {
+        let result = call("10.0.0.0", "/24", "1", "/24");
+        assert!(result.contains("larger than"));
+    }
+
+    #[test]
+    fn rejects_zero_count() {
+        let result = call("10.0.0.0", "/8", "0", "/24");
+        assert!(result.contains("greater than zero"));
+    }
+}

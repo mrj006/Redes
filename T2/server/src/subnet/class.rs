@@ -21,5 +21,56 @@ pub fn handle_ip_class_request(values: Vec<&[u8]>) -> String {
         240..=255 => "E",
     };
 
-    class.to_string()
+    format!("Clase {}", class)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::handle_ip_class_request;
+
+    fn call(ip: &str) -> String {
+        let owned: Vec<Vec<u8>> = vec![ip.as_bytes().to_vec()];
+        handle_ip_class_request(owned.iter().map(|v| v.as_slice()).collect())
+    }
+
+    #[test]
+    fn class_a_low() {
+        assert_eq!(call("0.0.0.1"), "Clase A");
+    }
+
+    #[test]
+    fn class_a_typical() {
+        assert_eq!(call("10.8.2.5"), "Clase A");
+    }
+
+    #[test]
+    fn class_a_boundary() {
+        assert_eq!(call("127.255.255.255"), "Clase A");
+    }
+
+    #[test]
+    fn class_b() {
+        assert_eq!(call("172.16.0.1"), "Clase B");
+    }
+
+    #[test]
+    fn class_c() {
+        assert_eq!(call("192.168.0.1"), "Clase C");
+    }
+
+    #[test]
+    fn class_d() {
+        assert_eq!(call("224.0.0.1"), "Clase D");
+    }
+
+    #[test]
+    fn class_e() {
+        assert_eq!(call("240.0.0.1"), "Clase E");
+    }
+
+    #[test]
+    fn invalid_ip_returns_error() {
+        let result = call("not.valid");
+        assert!(result.contains("Invalid"));
+    }
 }

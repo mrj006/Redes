@@ -28,3 +28,39 @@ pub fn handle_network_request(values: Vec<&[u8]>) -> String {
 
     network_address.to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::handle_network_request;
+
+    fn call(ip: &str, mask: &str) -> String {
+        let owned: Vec<Vec<u8>> = vec![ip.as_bytes().to_vec(), mask.as_bytes().to_vec()];
+        handle_network_request(owned.iter().map(|v| v.as_slice()).collect())
+    }
+
+    #[test]
+    fn cidr_mask() {
+        assert_eq!(call("10.8.2.5", "/29"), "10.8.2.0");
+    }
+
+    #[test]
+    fn dotted_mask() {
+        assert_eq!(call("172.16.0.56", "255.255.255.128"), "172.16.0.0");
+    }
+
+    #[test]
+    fn host_in_class_b() {
+        assert_eq!(call("192.168.5.100", "/24"), "192.168.5.0");
+    }
+
+    #[test]
+    fn slash8_network() {
+        assert_eq!(call("10.55.33.1", "/8"), "10.0.0.0");
+    }
+
+    #[test]
+    fn invalid_mask_returns_error() {
+        let result = call("10.0.0.1", "/33");
+        assert!(result.contains("Invalid"));
+    }
+}

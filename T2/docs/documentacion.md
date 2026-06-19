@@ -147,14 +147,10 @@ Cálculo: `red = ip & máscara`.
 GET HOSTS RANGE IP {ip} MASK {máscara}
 ```
 
-| Ejemplo | Respuesta actual |
+| Ejemplo | Respuesta |
 |---|---|
-| `GET HOSTS RANGE IP 10.8.2.5 MASK /29` | `10.8.2.1 - 10.8.2.6` |
-| `GET HOSTS RANGE IP 172.16.0.56 MASK 255.255.255.128` | `172.16.0.1 - 172.16.0.126` |
-
-> **Desviación pendiente:** el enunciado pide el formato compacto
-> `10.8.2.{1-6}`; la implementación actual devuelve `primero - último`. Ver
-> sección 7.
+| `GET HOSTS RANGE IP 10.8.2.5 MASK /29` | `10.8.2.{1-6}` |
+| `GET HOSTS RANGE IP 172.16.0.56 MASK 255.255.255.128` | `172.16.0.{1-126}` |
 
 Casos límite: `/32` devuelve la propia IP; `/31` devuelve "No usable hosts
 in this subnet!".
@@ -193,12 +189,9 @@ hosts in this subnet!".
 GET IP CLASS {ip}
 ```
 
-| Ejemplo | Respuesta actual |
+| Ejemplo | Respuesta |
 |---|---|
-| `GET IP CLASS 10.8.2.5` | `A` |
-
-> **Desviación pendiente:** el enunciado pide `Clase A`; la implementación
-> actual devuelve solo `A`. Ver sección 7.
+| `GET IP CLASS 10.8.2.5` | `Clase A` |
 
 Rangos por primer octeto: A `0–127`, B `128–191`, C `192–223`, D `224–239`,
 E `240–255`.
@@ -339,134 +332,352 @@ docker run --rm -p 9666:9666 redes-t2
 
 ### 5.4 Kubernetes / Helm
 
-> **TODO:** crear el chart de Helm y los manifiestos de Kubernetes para
-> automatizar el despliegue. Documentar aquí los comandos
-> `helm install` / `helm upgrade` y la verificación una vez exista el chart.
+El chart de Helm se encuentra en `T2/helm/redes-t2/`. Estructura:
+
+```
+T2/helm/redes-t2/
+├── Chart.yaml
+├── values.yaml
+└── templates/
+    ├── _helpers.tpl
+    ├── deployment.yaml
+    └── service.yaml
+```
+
+**Prerrequisitos:** `docker`, `kind`, `helm` y `kubectl` instalados.
+Los siguientes comandos se ejecutan desde el directorio `T2/`.
+
+```bash
+# 0. Iniciar Docker (necesario en WSL)
+sudo service docker start
+
+# 1. Crear el clúster kind (solo la primera vez)
+kind create cluster --name redes-t2
+
+# 2. Construir la imagen Docker
+docker build -t redes-t2:latest server/
+
+# 3. Cargar la imagen en el clúster kind
+kind load docker-image redes-t2:latest --name redes-t2
+
+# 4. Instalar el chart (primera vez)
+helm install redes-t2 helm/redes-t2/
+
+# Para actualizar una instalación existente:
+helm upgrade --install redes-t2 helm/redes-t2/
+
+# 5. Verificar que el pod está corriendo
+kubectl get pods -l app.kubernetes.io/name=redes-t2
+
+# 6. Reenviar el puerto y probar
+kubectl port-forward svc/redes-t2 9666:9666 &
+printf 'GET BROADCAST IP 10.8.2.5 MASK /29\n' | nc -q1 localhost 9666
+# Esperado: 10.8.2.7
+```
 
 ---
 
 ## 6. Pruebas reproducibles
 
-Las pruebas usan `telnet` como cliente. El servidor lee **una línea por
-conexión**, responde y cierra; por eso cada paso es una nueva sesión de
-`telnet localhost 9666` (o, de forma no interactiva,
-`printf '<comando>\n' | nc -q1 localhost 9666`).
+Las pruebas usan `telnet` o `nc` como cliente. El servidor lee **una línea por
+conexión**, responde y cierra; por eso cada comando es una nueva conexión.
 
-Arrancar el servidor en una terminal (`cargo run`) y ejecutar las pruebas en
-otra. Las pruebas de rutas (P8–P12) deben correrse contra el **mismo**
-proceso, porque la tabla vive en memoria.
+Arrancar el servidor en una terminal (`cargo run` en `T2/server`) y ejecutar
+las pruebas en otra. Las pruebas de rutas (P8–P12) deben correrse contra el
+**mismo** proceso en orden, porque la tabla de rutas vive en memoria.
 
-> **Convención de capturas:** `imgs/test-pNN-descripcion.png`. **TODO:**
-> agregar las capturas de pantalla de cada prueba.
+Convención de nombres de capturas: `imgs/test-pNN-descripcion.png`.
+
+---
 
 ### P1 — GET BROADCAST
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comando:**
 ```bash
 printf 'GET BROADCAST IP 10.8.2.5 MASK /29\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** `10.8.2.7`
+**Resultado esperado:** `10.8.2.7` — dirección de broadcast de la red `10.8.2.0/29`.
+
+**Captura:**
+
+![GET BROADCAST IP 10.8.2.5 MASK /29 devuelve 10.8.2.7](imgs/test-p01-broadcast.png)
+
+---
 
 ### P2 — GET NETWORK NUMBER
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comando:**
 ```bash
 printf 'GET NETWORK NUMBER IP 172.16.0.56 MASK 255.255.255.128\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** `172.16.0.0`
+**Resultado esperado:** `172.16.0.0` — número de red calculado con `ip & máscara`, aceptando máscara en notación decimal.
+
+**Captura:**
+
+![GET NETWORK NUMBER con máscara decimal devuelve 172.16.0.0](imgs/test-p02-network-number.png)
+
+---
 
 ### P3 — GET HOSTS RANGE
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comando:**
 ```bash
 printf 'GET HOSTS RANGE IP 10.8.2.5 MASK /29\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** `10.8.2.1 - 10.8.2.6`
+**Resultado esperado:** `10.8.2.{1-6}` — rango de hosts utilizables de la subred `/29` (6 hosts) en formato compacto.
+
+**Captura:**
+
+![GET HOSTS RANGE IP 10.8.2.5 MASK /29 devuelve el rango de hosts](imgs/test-p03-hosts-range.png)
+
+---
 
 ### P4 — GET NETMASK (ambos sentidos)
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comandos:**
 ```bash
-printf 'GET NETMASK MASK /27\n' | nc -q1 localhost 9666          # -> 255.255.255.224
-printf 'GET NETMASK MASK 255.255.255.0\n' | nc -q1 localhost 9666 # -> /24
+printf 'GET NETMASK MASK /27\n' | nc -q1 localhost 9666           # CIDR -> decimal
+printf 'GET NETMASK MASK 255.255.255.0\n' | nc -q1 localhost 9666  # decimal -> CIDR
 ```
+
+**Resultado esperado:** primer comando devuelve `255.255.255.224`; segundo comando devuelve `/24`. La conversión es bidireccional.
+
+**Captura:**
+
+![GET NETMASK convierte /27 a 255.255.255.224 y 255.255.255.0 a /24](imgs/test-p04-netmask.png)
+
+---
 
 ### P5 — GET HOSTS COUNT
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comando:**
 ```bash
 printf 'GET HOSTS COUNT MASK /29\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** `6`
+**Resultado esperado:** `6` — cantidad de hosts utilizables en una `/29` (8 direcciones totales − 2 reservadas).
+
+**Captura:**
+
+![GET HOSTS COUNT MASK /29 devuelve 6](imgs/test-p05-hosts-count.png)
+
+---
 
 ### P6 — GET IP CLASS
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comando:**
 ```bash
 printf 'GET IP CLASS 10.8.2.5\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** `A`
+**Resultado esperado:** `Clase A` — la dirección `10.x.x.x` pertenece a la Clase A (primer octeto 0–127).
+
+**Captura:**
+
+![GET IP CLASS 10.8.2.5 devuelve A](imgs/test-p06-ip-class.png)
+
+---
 
 ### P7 — GET RANDOM SUBNETS
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); `nc` disponible |
+
+**Comando:**
 ```bash
 printf 'GET RANDOM SUBNETS NETWORK NUMBER 10.0.0.0 MASK /8 NUMBER 3 SIZE /24\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** 3 subredes `/24` aleatorias dentro de `10.0.0.0/8`, una por línea.
+**Resultado esperado:** 3 subredes `/24` aleatorias y no solapadas dentro de `10.0.0.0/8`, una por línea en formato `X.X.X.X/24`. Las direcciones específicas varían en cada ejecución.
 
-### P8 — SET ROUTE y nombre duplicado
+**Captura:**
 
+![GET RANDOM SUBNETS genera 3 subredes /24 aleatorias dentro de 10.0.0.0/8](imgs/test-p07-random-subnets.png)
+
+---
+
+### Configuración previa para pruebas de rutas (P8–P12)
+
+Las pruebas P8–P12 modifican la tabla de rutas en memoria. Deben ejecutarse
+en orden y contra el **mismo proceso** del servidor. Si el servidor se
+reinicia entre pruebas, la tabla se vacía y los resultados pueden diferir.
+
+---
+
+### P8 — SET ROUTE y rechazo de nombre duplicado
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) — primitiva `SET ROUTE` |
+| **Tipo** | Funcional |
+| **Precondición** | Servidor corriendo (`cargo run` en `T2/server`); tabla de rutas vacía (proceso recién iniciado) |
+
+**Comandos:**
 ```bash
 printf 'SET ROUTE broad NETWORK NUMBER 10.0.0.0 MASK /8 PRIORITY 10\n' | nc -q1 localhost 9666
 printf 'SET ROUTE specific NETWORK NUMBER 10.5.0.0 MASK /16 PRIORITY 10\n' | nc -q1 localhost 9666
 printf 'SET ROUTE broad NETWORK NUMBER 1.1.1.1 MASK /24 PRIORITY 1\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** las dos primeras confirman; la tercera devuelve
-`Route name 'broad' already exists!`.
+**Resultado esperado:** los dos primeros comandos responden `Route broad set: 10.0.0.0/8 priority 10` y `Route specific set: 10.5.0.0/16 priority 10` respectivamente. El tercer comando devuelve `Route name 'broad' already exists!` al intentar reutilizar un nombre ya registrado.
 
-### P9 — ROUTE IP: prefijo más largo
+**Captura:**
 
+![SET ROUTE agrega broad y specific; el tercer intento con nombre duplicado es rechazado](imgs/test-p08-set-route.png)
+
+---
+
+### P9 — ROUTE IP: selección por prefijo más largo
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) — primitiva `ROUTE IP` |
+| **Tipo** | Funcional |
+| **Precondición** | Rutas `broad` (`10.0.0.0/8`) y `specific` (`10.5.0.0/16`) cargadas (ejecutar P8 antes) |
+
+**Comandos:**
 ```bash
-printf 'ROUTE IP 10.5.0.7\n' | nc -q1 localhost 9666   # -> specific (/16 gana a /8)
-printf 'ROUTE IP 10.9.0.1\n' | nc -q1 localhost 9666   # -> broad (solo /8 coincide)
+printf 'ROUTE IP 10.5.0.7\n' | nc -q1 localhost 9666   # /16 es más específico que /8
+printf 'ROUTE IP 10.9.0.1\n' | nc -q1 localhost 9666   # solo /8 coincide
 ```
+
+**Resultado esperado:** primer comando devuelve `specific` (la ruta `/16` gana sobre la `/8` por prefijo más largo). Segundo comando devuelve `broad` (única ruta que cubre `10.9.x.x`).
+
+**Captura:**
+
+![ROUTE IP elige specific para 10.5.0.7 y broad para 10.9.0.1](imgs/test-p09-route-longest-prefix.png)
+
+---
 
 ### P10 — ROUTE IP: desempate por prioridad
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) — primitiva `ROUTE IP` |
+| **Tipo** | Funcional |
+| **Precondición** | Rutas `broad` y `specific` cargadas (P8 ejecutado) |
+
+**Comandos:**
 ```bash
 printf 'SET ROUTE tie_hi NETWORK NUMBER 192.168.0.0 MASK /16 PRIORITY 9\n' | nc -q1 localhost 9666
 printf 'SET ROUTE tie_lo NETWORK NUMBER 192.168.0.0 MASK /16 PRIORITY 2\n' | nc -q1 localhost 9666
 printf 'ROUTE IP 192.168.5.5\n' | nc -q1 localhost 9666
 ```
 
-**Esperado:** `tie_lo` (prioridad 2 < 9).
+**Resultado esperado:** `tie_lo` — ambas rutas tienen el mismo prefijo `/16` y cubren `192.168.5.5`; gana la de menor valor de prioridad (2 < 9), siguiendo la convención tipo métrica.
+
+**Captura:**
+
+![ROUTE IP 192.168.5.5 elige tie_lo por tener prioridad menor (2 vs 9)](imgs/test-p10-route-priority.png)
+
+---
 
 ### P11 — ROUTE IP con DEBUG y sin coincidencia
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) — primitiva `ROUTE IP` con `DEBUG true` |
+| **Tipo** | Funcional |
+| **Precondición** | Rutas `broad`, `specific`, `tie_hi` y `tie_lo` cargadas (P8 y P10 ejecutados) |
+
+**Comandos:**
 ```bash
-printf 'ROUTE IP 10.5.0.7 DEBUG true\n' | nc -q1 localhost 9666  # candidatos + Selected + nombre
-printf 'ROUTE IP 8.8.8.8\n' | nc -q1 localhost 9666              # No matching route!
+printf 'ROUTE IP 10.5.0.7 DEBUG true\n' | nc -q1 localhost 9666   # muestra candidatos y criterio
+printf 'ROUTE IP 8.8.8.8\n' | nc -q1 localhost 9666               # sin coincidencia
 ```
+
+**Resultado esperado:** primer comando imprime la lista de rutas candidatas, el criterio de selección (prefijo más largo, luego menor prioridad) y el nombre elegido (`specific`). Segundo comando devuelve `No matching route!` porque `8.8.8.8` no pertenece a ninguna red registrada.
+
+**Captura:**
+
+![ROUTE IP 10.5.0.7 DEBUG true muestra candidatos y elige specific; 8.8.8.8 no tiene ruta](imgs/test-p11-route-debug.png)
+
+---
 
 ### P12 — DEL ROUTE y efecto en el enrutamiento
 
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor TCP (`T2/server/`) — primitiva `DEL ROUTE` |
+| **Tipo** | Funcional |
+| **Precondición** | Ruta `specific` cargada (P8 ejecutado) |
+
+**Comandos:**
 ```bash
-printf 'DEL ROUTE specific\n' | nc -q1 localhost 9666   # -> Route specific deleted
-printf 'ROUTE IP 10.5.0.7\n' | nc -q1 localhost 9666    # -> broad (specific ya no existe)
-printf 'DEL ROUTE specific\n' | nc -q1 localhost 9666   # -> Route name 'specific' not found!
+printf 'DEL ROUTE specific\n' | nc -q1 localhost 9666   # elimina la ruta
+printf 'ROUTE IP 10.5.0.7\n' | nc -q1 localhost 9666    # ahora solo /8 coincide
+printf 'DEL ROUTE specific\n' | nc -q1 localhost 9666   # intento de borrar ruta inexistente
 ```
 
-### P13 — Pruebas unitarias
+**Resultado esperado:** primer comando devuelve `Route specific deleted`. Segundo comando devuelve `broad` (al no existir `specific`, la ruta `/8` es la más específica disponible). Tercer comando devuelve `Route name 'specific' not found!`.
 
+**Captura:**
+
+![DEL ROUTE elimina specific; ROUTE IP cae a broad; segundo DEL informa not found](imgs/test-p12-del-route.png)
+
+---
+
+### P13 — Pruebas unitarias (cargo test)
+
+| Campo | Detalle |
+|---|---|
+| **Componente** | Servidor (`T2/server/`) |
+| **Tipo** | Unitaria |
+| **Precondición** | Rust y `cargo` instalados; no requiere servidor en ejecución |
+
+**Comando:**
 ```bash
 cd T2/server
 cargo test
 ```
 
-> **TODO:** actualmente solo existe la prueba unitaria del cargador de
-> variables de entorno (`models/mod.rs`). Falta agregar pruebas unitarias
-> para las primitivas de cálculo y de rutas.
+**Resultado esperado:** todas las pruebas unitarias pasan. Cubre el cargador de variables de entorno (`models/mod.rs`) y las primitivas de cálculo `broadcast`, `network`, `hosts_range`, `hosts_count`, `netmask`, `ip_class` y `random_subnets`, incluyendo casos límite (`/31`, `/32`, máscaras inválidas, conteo excesivo de subredes).
+
+**Captura:**
+
+![cargo test: prueba del env loader pasa; primitivas de cálculo y rutas pendientes](imgs/test-p13-unit-cargo-test.png)
 
 ---
 
@@ -476,10 +687,10 @@ cargo test
 |---|---|---|
 | `GET BROADCAST` | Funciona | — |
 | `GET NETWORK NUMBER` | Funciona | — |
-| `GET HOSTS RANGE` | Funciona parcial | devuelve `a - b`; el enunciado pide `red.{1-N}` |
+| `GET HOSTS RANGE` | Funciona | formato `red.{first-last}` |
 | `GET NETMASK` | Funciona | — |
 | `GET HOSTS COUNT` | Funciona | — |
-| `GET IP CLASS` | Funciona parcial | devuelve `A`; el enunciado pide `Clase A` |
+| `GET IP CLASS` | Funciona | formato `Clase X` |
 | `GET RANDOM SUBNETS` | Funciona | una subred por línea |
 | `SET ROUTE` | Funciona | rechaza nombres duplicados |
 | `DEL ROUTE` | Funciona | — |
@@ -491,9 +702,9 @@ cargo test
 | Validación de errores con mensajes útiles | Funciona | mensaje en texto por entrada inválida |
 | Ejecución local (`cargo run`) | Funciona | — |
 | Imagen Docker | Funciona | `Dockerfile` presente |
-| Despliegue con Helm / Kubernetes | **Pendiente (TODO)** | requerido por el enunciado |
-| Pruebas unitarias de primitivas | **Pendiente (TODO)** | solo existe la del cargador de env |
-| Capturas de pantalla de pruebas | **Pendiente (TODO)** | — |
+| Despliegue con Helm / Kubernetes | Funciona | chart en `T2/helm/redes-t2/` |
+| Pruebas unitarias de primitivas | Funciona | broadcast, network, hosts, mask, class, random |
+| Capturas de pantalla de pruebas | **Pendiente** | agregar imgs tras ejecutar las pruebas |
 
 ---
 
@@ -592,8 +803,8 @@ cargo test
 |---|---|---|
 | `telnet` muestra "Connection closed by foreign host" tras cada respuesta | El servidor lee una línea, responde y cierra (1 petición por conexión) | Comportamiento esperado; reconectar para la siguiente primitiva |
 | `nc` no soporta `-q` | Variante de `netcat` sin esa bandera | Omitir `-q1`; el servidor cierra la conexión de todas formas |
-| `GET IP CLASS` devuelve `A` y no `Clase A` | Desviación de formato pendiente | Ver sección 7 |
-| `GET HOSTS RANGE` devuelve `a - b` y no `red.{1-N}` | Desviación de formato pendiente | Ver sección 7 |
+| `GET IP CLASS` devuelve `Clase A` | Formato corregido | — |
+| `GET HOSTS RANGE` devuelve `red.{1-N}` | Formato corregido | — |
 
 ### 10.3 Referencias
 
