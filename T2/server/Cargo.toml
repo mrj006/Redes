@@ -1,0 +1,12 @@
+[package]
+name = "redes_t2"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chrono = "0.4.45"
+envie = "0.2.1"
+parking_lot = "0.12.5"
+rand = "0.10.1"
+tokio = { version = "1.52.3", features = ["full"] }
+wildcard = "0.3.0"

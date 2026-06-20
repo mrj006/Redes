@@ -1,0 +1,6 @@
+apiVersion: v2
+name: redes-t2
+description: Calculadora de subredes IPv4 — IC7602 T2
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

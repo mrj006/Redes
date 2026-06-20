@@ -21,9 +21,10 @@ node_modules/
 P2/ui/node_modules/
 P2/api-nodejs/node_modules/
 
-# Rust build artifacts (subdirectorios de P2)
+# Rust build artifacts (subdirectorios de P2 y T2)
 P2/zonal_cache/target/
 P2/dns_interceptor/target/
+T2/server/target/
 P2/zonal_cache/cache-data/
 P2/zonal_cache/certs/
 
