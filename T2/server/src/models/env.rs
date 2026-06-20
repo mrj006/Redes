@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use envie::Envie;
+use std::collections::HashMap;
 
 pub struct Env {
     default_values: Envie,
@@ -19,6 +19,8 @@ impl Env {
     }
 
     pub fn get(&self, key: &str) -> Option<String> {
-        std::env::var(key).ok().or_else(|| self.default_values.get(key))
+        std::env::var(key)
+            .ok()
+            .or_else(|| self.default_values.get(key))
     }
 }

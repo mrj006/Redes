@@ -1,6 +1,6 @@
 use std::net::Ipv4Addr;
 
-use super::utils::{parse_cidr_or_mask_to_bits};
+use super::utils::parse_cidr_or_mask_to_bits;
 
 pub fn handle_mask_request(values: Vec<&[u8]>) -> String {
     let mask = match String::from_utf8(values[0].to_vec()) {

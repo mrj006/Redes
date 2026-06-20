@@ -4,5 +4,5 @@ pub mod hosts;
 pub mod mask;
 pub mod network;
 pub mod random;
-pub mod route;
+pub mod routing;
 mod utils;

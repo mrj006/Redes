@@ -21,7 +21,7 @@ pub fn handle_ip_class_request(values: Vec<&[u8]>) -> String {
         240..=255 => "E",
     };
 
-    format!("Clase {}", class)
+    class.to_string()
 }
 
 #[cfg(test)]
@@ -35,37 +35,37 @@ mod tests {
 
     #[test]
     fn class_a_low() {
-        assert_eq!(call("0.0.0.1"), "Clase A");
+        assert_eq!(call("0.0.0.1"), "A");
     }
 
     #[test]
     fn class_a_typical() {
-        assert_eq!(call("10.8.2.5"), "Clase A");
+        assert_eq!(call("10.8.2.5"), "A");
     }
 
     #[test]
     fn class_a_boundary() {
-        assert_eq!(call("127.255.255.255"), "Clase A");
+        assert_eq!(call("127.255.255.255"), "A");
     }
 
     #[test]
     fn class_b() {
-        assert_eq!(call("172.16.0.1"), "Clase B");
+        assert_eq!(call("172.16.0.1"), "B");
     }
 
     #[test]
     fn class_c() {
-        assert_eq!(call("192.168.0.1"), "Clase C");
+        assert_eq!(call("192.168.0.1"), "C");
     }
 
     #[test]
     fn class_d() {
-        assert_eq!(call("224.0.0.1"), "Clase D");
+        assert_eq!(call("224.0.0.1"), "D");
     }
 
     #[test]
     fn class_e() {
-        assert_eq!(call("240.0.0.1"), "Clase E");
+        assert_eq!(call("240.0.0.1"), "E");
     }
 
     #[test]

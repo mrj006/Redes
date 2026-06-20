@@ -3,7 +3,7 @@ use std::net::Ipv4Addr;
 use rand::rng;
 use rand::seq::SliceRandom;
 
-use super::utils::{parse_cidr_or_mask_to_bits, dotted_subnet_to_bits};
+use super::utils::{dotted_subnet_to_bits, parse_cidr_or_mask_to_bits};
 
 pub fn handle_random_subnets_request(values: Vec<&[u8]>) -> String {
     let ip = match String::from_utf8(values[0].to_vec()) {
@@ -79,7 +79,10 @@ pub fn handle_random_subnets_request(values: Vec<&[u8]>) -> String {
     let max_subnet_count = network_size / subnet_size;
 
     if subnet_count > max_subnet_count {
-        return format!("Cannot create {} subnets with the given subnet mask! Maximum possible is {}", subnet_count, max_subnet_count);
+        return format!(
+            "Cannot create {} subnets with the given subnet mask! Maximum possible is {}",
+            subnet_count, max_subnet_count
+        );
     }
 
     let mut available_subnets = (0..max_subnet_count).collect::<Vec<u32>>();

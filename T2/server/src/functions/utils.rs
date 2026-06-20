@@ -27,10 +27,18 @@ fn cidr_to_mask_bits(cidr: &str) -> Result<u32> {
 fn dotted_mask_to_bits(mask: &str) -> Result<u32> {
     match dotted_notation_to_bits(mask) {
         Ok(bits) => {
-            let prefix_length = bits.count_ones();
-            if prefix_length > 32 {
+            let prefix_length = bits.leading_ones();
+
+            let expected_bits = if prefix_length == 0 {
+                0
+            } else {
+                (!0u32) << (32 - prefix_length)
+            };
+
+            if bits != expected_bits {
                 return Err(generic_error("Invalid dotted-notation mask provided!".to_string()));
             }
+
             Ok(bits)
         },
         Err(_) => Err(generic_error("Invalid dotted-notation mask provided!".to_string())),

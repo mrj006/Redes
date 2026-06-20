@@ -13,6 +13,6 @@ impl Error for MissingVarError {}
 
 impl From<MissingVarError> for std::io::Error {
     fn from(error: MissingVarError) -> std::io::Error {
-        std::io::Error::new(std::io::ErrorKind::Other, error)
+        std::io::Error::other(error)
     }
 }

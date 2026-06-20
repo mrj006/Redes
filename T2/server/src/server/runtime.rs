@@ -9,7 +9,7 @@ use crate::errors::{log_fatal, log_info};
 use super::routes::handle_route;
 
 pub async fn start_server(port: u16) {
-    let address = SocketAddr::from(([0,0,0,0], port));
+    let address = SocketAddr::from(([0, 0, 0, 0], port));
 
     let listener = match TcpListener::bind(address).await {
         Ok(listener) => listener,

@@ -1,29 +1,20 @@
-use std::time::SystemTime;
 use chrono::{self, DateTime, Utc};
+use std::time::SystemTime;
 
 pub mod missing_var;
 
-pub fn generic_box_error(message: String) -> Box<dyn std::error::Error> {
-    Box::new(generic_error(message))
-}
-
 pub fn generic_error(message: String) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::Other, message)
+    std::io::Error::other(message)
 }
 
 pub fn generic_transform_error<E: std::error::Error>(error: E) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::Other, error.to_string())
+    std::io::Error::other(error.to_string())
 }
 
 pub fn log_fatal(error: Box<dyn std::error::Error>) -> ! {
     let message = format!("F\t{}", error);
     write_stderr(message);
     std::process::exit(1);
-}
-
-pub fn log_error(error: Box<dyn std::error::Error>) {
-    let message = format!("E\t{}", error);
-    write_stderr(message);
 }
 
 pub fn log_info(message: String) {
