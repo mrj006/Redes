@@ -451,6 +451,7 @@ printf 'GET HOSTS RANGE IP 10.8.2.5 MASK /29\n' | nc -q1 localhost 9666
 
 ![GET HOSTS RANGE IP 10.8.2.5 MASK /29 devuelve el rango de hosts](imgs/test-p03-hosts-range.png)
 
+
 ---
 
 ### P4 — GET NETMASK (ambos sentidos)
@@ -472,6 +473,7 @@ printf 'GET NETMASK MASK 255.255.255.0\n' | nc -q1 localhost 9666  # decimal -> 
 **Captura:**
 
 ![GET NETMASK convierte /27 a 255.255.255.224 y 255.255.255.0 a /24](imgs/test-p04-netmask.png)
+
 
 ---
 
@@ -565,7 +567,10 @@ printf 'SET ROUTE broad NETWORK NUMBER 1.1.1.1 MASK /24 PRIORITY 1\n' | nc -q1 l
 
 **Captura:**
 
-![SET ROUTE agrega broad y specific; el tercer intento con nombre duplicado es rechazado](imgs/test-p08-set-route.png)
+
+![SET ROUTE agrega broad](imgs/test-p08-1-set-route.png)
+![SET ROUTE agrega specific](imgs/test-p08-2-set-route.png)
+![SET ROUTE nombre duplicado es rechazado](imgs/test-p08-3-set-route.png)
 
 ---
 
@@ -587,8 +592,10 @@ printf 'ROUTE IP 10.9.0.1\n' | nc -q1 localhost 9666   # solo /8 coincide
 
 **Captura:**
 
-![ROUTE IP elige specific para 10.5.0.7 y broad para 10.9.0.1](imgs/test-p09-route-longest-prefix.png)
 
+
+![ROUTE IP elige specific para 10.5.0.7](imgs/test-p09-1-route-longest-prefix.png)
+![ROUTE IP elige broad para 10.9.0.1](imgs/test-p09-2-route-longest-prefix.png)
 ---
 
 ### P10 — ROUTE IP: desempate por prioridad
@@ -610,7 +617,9 @@ printf 'ROUTE IP 192.168.5.5\n' | nc -q1 localhost 9666
 
 **Captura:**
 
-![ROUTE IP 192.168.5.5 elige tie_lo por tener prioridad menor (2 vs 9)](imgs/test-p10-route-priority.png)
+![ROUTE IP 192.168.5.5 elige tie_lo por tener prioridad menor (2 vs 9) - 1](imgs/test-p10-1-route-priority.png)
+![ROUTE IP 192.168.5.5 elige tie_lo por tener prioridad menor (2 vs 9) - 2](imgs/test-p10-2-route-priority.png)
+![ROUTE IP 192.168.5.5 elige tie_lo por tener prioridad menor (2 vs 9) - 3](imgs/test-p10-3-route-priority.png)
 
 ---
 
@@ -634,6 +643,7 @@ printf 'ROUTE IP 8.8.8.8\n' | nc -q1 localhost 9666               # sin coincide
 
 ![ROUTE IP 10.5.0.7 DEBUG true muestra candidatos y elige specific; 8.8.8.8 no tiene ruta](imgs/test-p11-route-debug.png)
 
+
 ---
 
 ### P12 — DEL ROUTE y efecto en el enrutamiento
@@ -656,6 +666,7 @@ printf 'DEL ROUTE specific\n' | nc -q1 localhost 9666   # intento de borrar ruta
 **Captura:**
 
 ![DEL ROUTE elimina specific; ROUTE IP cae a broad; segundo DEL informa not found](imgs/test-p12-del-route.png)
+
 
 ---
 
