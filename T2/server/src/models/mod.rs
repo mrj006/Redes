@@ -90,8 +90,10 @@ mod tests {
             priority: 2,
         };
 
-        routing_table.add(route1);
-        routing_table.add(route2);
+        let result1 = routing_table.add(route1);
+        assert!(result1.contains("added successfully"));
+        let result2 = routing_table.add(route2);
+        assert!(result2.contains("added successfully"));
 
         assert!(routing_table.delete("route1"));
         assert!(routing_table.delete("route2"));
@@ -120,7 +122,8 @@ mod tests {
             priority: 1,
         };
 
-        routing_table.add(route1);
+        let result = routing_table.add(route1);
+        assert!(result.contains("added successfully"));
 
         let dest_ip = Ipv4Addr::new(192, 168, 1, 42);
         let selected_route = routing_table.route(dest_ip, false);
@@ -159,8 +162,10 @@ mod tests {
             priority: 50,
         };
 
-        routing_table.add(route_low_priority);
-        routing_table.add(route_high_priority);
+        let result1 = routing_table.add(route_low_priority);
+        assert!(result1.contains("added successfully"));
+        let result2 = routing_table.add(route_high_priority);
+        assert!(result2.contains("added successfully"));
 
         let selected_route = routing_table.route(Ipv4Addr::new(192, 168, 10, 77), false);
         assert!(selected_route.contains("route_high"));

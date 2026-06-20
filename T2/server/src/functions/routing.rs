@@ -116,7 +116,7 @@ mod tests {
 
         let result = call_add("office", "10.10.1.0", "/24", "10");
 
-        assert_eq!(result, "Route added successfully!");
+        assert!(result.contains("office") && result.contains("added successfully"));
         clear_table();
     }
 
@@ -174,10 +174,8 @@ mod tests {
         let _guard = TEST_LOCK.lock().expect("Test lock poisoned");
         clear_table();
 
-        assert_eq!(
-            call_add("wan", "172.16.0.0", "/16", "5"),
-            "Route added successfully!"
-        );
+        let add_result = call_add("wan", "172.16.0.0", "/16", "5");
+        assert!(add_result.contains("added successfully"));
         let result = call_del("wan");
 
         assert_eq!(result, "Route deleted successfully!");
@@ -213,10 +211,8 @@ mod tests {
         let _guard = TEST_LOCK.lock().expect("Test lock poisoned");
         clear_table();
 
-        assert_eq!(
-            call_add("lan", "192.168.1.0", "/24", "1"),
-            "Route added successfully!"
-        );
+        let add_result = call_add("lan", "192.168.1.0", "/24", "1");
+        assert!(add_result.contains("added successfully"));
         let result = call_get("192.168.1.42", false);
 
         assert!(result.contains("Selected Route: 'lan'"));
@@ -239,10 +235,8 @@ mod tests {
         let _guard = TEST_LOCK.lock().expect("Test lock poisoned");
         clear_table();
 
-        assert_eq!(
-            call_add("dmz", "10.0.5.0", "/24", "20"),
-            "Route added successfully!"
-        );
+        let add_result = call_add("dmz", "10.0.5.0", "/24", "20");
+        assert!(add_result.contains("added successfully"));
         let result = call_get("10.0.5.9", true);
 
         assert!(result.contains("[DEBUG] Routing packet destined for"));
@@ -255,13 +249,25 @@ mod tests {
         let _guard = TEST_LOCK.lock().expect("Test lock poisoned");
         clear_table();
 
-        assert_eq!(
-            call_add("corp", "10.10.0.0", "/16", "10"),
-            "Route added successfully!"
-        );
+        let add_result = call_add("corp", "10.10.0.0", "/16", "10");
+        assert!(add_result.contains("added successfully"));
         let result = call_get("192.168.10.1", false);
 
         assert!(result.contains("No matching route found"));
+        clear_table();
+    }
+
+    #[test]
+    fn add_route_duplicate_name() {
+        let _guard = TEST_LOCK.lock().expect("Test lock poisoned");
+        clear_table();
+
+        let first = call_add("vpn", "10.0.0.0", "/8", "50");
+        assert!(first.contains("added successfully"));
+
+        let second = call_add("vpn", "192.168.0.0", "/16", "30");
+        assert!(second.contains("already exists"));
+
         clear_table();
     }
 }
