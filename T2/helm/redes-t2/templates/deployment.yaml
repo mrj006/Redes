@@ -20,18 +20,18 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: tcp-9666
-              containerPort: 9666
+              containerPort: {{ .Values.service.port }}
               protocol: TCP
           env:
             - name: PORT
               value: {{ .Values.env.PORT | quote }}
           readinessProbe:
             tcpSocket:
-              port: 9666
+              port: {{ .Values.service.port }}
             initialDelaySeconds: 3
             periodSeconds: 10
           livenessProbe:
             tcpSocket:
-              port: 9666
+              port: {{ .Values.service.port }}
             initialDelaySeconds: 5
             periodSeconds: 15
